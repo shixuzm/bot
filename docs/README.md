@@ -14,13 +14,19 @@ openai、anthropic、httpx、pydantic、pydantic-settings、pydantic-ai、mcp、
 Python：
 
 ```bash
-cd python && . .venv/bin/activate && PYTHONPATH=src python src/hello_agent.py
+cd python && .venv/bin/python src/hello_agent.py
 ```
 
 MCP 工具链路：
 
 ```bash
-cd python && . .venv/bin/activate && PYTHONPATH=src python src/agent_mcp_check.py
+cd python && .venv/bin/python src/agent_mcp_check.py
+```
+
+本地配置与加密 Key：
+
+```bash
+cd python && .venv/bin/python src/config_store_check.py
 ```
 
 ## 框架选型
@@ -31,9 +37,10 @@ cd python && . .venv/bin/activate && PYTHONPATH=src python src/agent_mcp_check.p
 
 - `python/src/mcp_server_demo.py` — 本地 FastMCP 示例服务（`add`、`multiply`）。
 - `python/src/agent_mcp_check.py` — in-process 客户端封装 MCPToolset，读取工具清单验证链路。
+- `python/src/models.py`、`paths.py`、`secure_store.py`、`credential_backend.py`、`config_repo.py` — PR-2b 本地 Profile、模型元数据、Fernet Key 与请求头加密、凭据后端抽象和远程响应缓存；`config_store_check.py` 验证本地落盘与加解密往返。
 
 ## 下一步
 
-1. PR-2b：本地加密配置、Provider Profile 与 Key 存储；`.env` 仅作高级用户兜底。
+1. PR-2：Provider 注册表、协议抽象、客户端工厂与模型目录归一化。
 2. 用真实模型跑一次带工具调用的 Agent 请求；Key 由用户本人填入。
 3. 把示例工具替换为实际业务 MCP 服务（stdio 子进程或 HTTP）。

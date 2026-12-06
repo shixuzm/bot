@@ -123,10 +123,10 @@ WorkerAssignment n ── n AgentMessage
 
 ### 6.5 本地存储与配置
 
-- Key 先用已锁定依赖 `cryptography` 的 Fernet 做本机加密文件存储；
-- 系统凭据库 keyring 后置，首轮不新增该依赖；
+- Key 与自定义请求头先用已锁定依赖 `cryptography` 的 Fernet 做本机加密文件存储；Profile 元数据 JSON 不保存请求头明文；
+- 系统凭据库 keyring 后置；V1 只定义后端协议，不导入 keyring 依赖；
 - 配置主存储为本地加密配置文件；`.env` 仅作为高级用户命令行兜底，不是日常设置入口；
-- Key、余额响应明细、远程原始缓存不进入日志、版本库或远程服务。
+- Key、请求头、余额响应明细、远程原始缓存不进入日志、版本库或远程服务。
 
 ### 6.6 订阅
 
@@ -147,7 +147,7 @@ WorkerAssignment n ── n AgentMessage
 | 目标操作系统 | 未定；当前开发环境为 Linux | 打包路径、文件位置、托盘和窗口能力需在应用壳切片前确定 |
 | GUI 框架 | 延后选择；内核接口定稿前不绑定框架 | Flet、PySide6、Tauri、Electron 各有依赖体积、工具链和维护成本差异 |
 | 订阅厂商与 API | 未定义，仅留接口占位 | 在厂商、认证方式和返回状态明确前，该功能不可宣称可用 |
-| Fernet 密钥存放 | 存储切片定稿 | 密钥文件丢失会导致已加密 Key 不可恢复；密钥不能进入版本库 |
+| Fernet 密钥存放 | 本地配置目录 `fernet.key`，文件权限 `0600`；Key 与请求头入 Secret 区 | 密钥文件丢失会导致已加密 Key 和请求头不可恢复；密钥不能进入版本库 |
 | 厂商接口漂移 | 适配器解析失败时保留上次有效缓存 | 模型字段或余额响应变更需要单独补适配器版本与解析测试 |
 | 双配置源一致性 | 本地配置文件为主，`.env` 兜底 | 避免两套配置长期分叉；运行时以本地配置文件状态为准 |
 | 许可证污染 | one-api 为 GPLv3，只参考结构思路 | 若公开仓并入 GPLv3 代码，整体可能须按 GPLv3 开源 |
@@ -173,9 +173,10 @@ WorkerAssignment n ── n AgentMessage
 | 仓库 | 许可证 | 借用方式 |
 | --- | --- | --- |
 | [farion1231/cc-switch](https://github.com/farion1231/cc-switch) | MIT | 参考 Provider 预设结构、模型能力标记、本地配置与订阅状态展示思路；Rust/TS 代码不复用 |
+| [jaraco/keyring](https://github.com/jaraco/keyring) | MIT | 作为后置 OS 凭据库抽象参考；V1 不导入依赖，Linux headless 后端可用性待目标系统定稿后复核 |
 | [ENTERPILOT/GoModel](https://github.com/ENTERPILOT/GoModel) | MIT | 参考统一协议端点、流式与故障转移的架构概念；Go 代码不复用 |
 | [shenald-dev/one-api](https://github.com/shenald-dev/one-api) | GPLv3 | 只参考 Provider 注册表与适配器分层思路；不拷贝源码，避免 copyleft 绑定 |
-| [cogwheel0/conduit](https://github.com/cogwheel0/conduit) | 待核对 | 许可证确认前不引用代码 |
+| [cogwheel0/conduit](https://github.com/cogwheel0/conduit) | GPL-3.0 | 只参考 Profile 结构、模型能力标记与应用壳功能布局；Flutter/Dart 源码、控件和文案不复用；子模块第三方许可证未单独审计前不复制代码 |
 
 ## 10. 交付前审查清单
 
