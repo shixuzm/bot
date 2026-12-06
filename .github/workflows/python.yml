@@ -24,7 +24,7 @@ jobs:
         run: python -m pip install --upgrade pip && python -m pip install "pydantic>=2,<3" "cryptography>=41" "platformdirs>=4" "portalocker>=2.8"
       - name: Run unit tests
         working-directory: python
-        run: python -m unittest discover -s tests -v
+        run: python -m unittest discover -s tests -t . -v
       - name: Run existing boundary checks
         working-directory: python
         env:
