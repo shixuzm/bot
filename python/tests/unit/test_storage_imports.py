@@ -25,7 +25,7 @@ class CanonicalPackageImportTests(unittest.TestCase):
         self.assertTrue(issubclass(CredentialBackendError, Exception))
         self.assertTrue(issubclass(EncryptedFileCredentialBackend, object))
         self.assertTrue(issubclass(SecureStore, object))
-        self.assertTrue(callable(config_dir))
+        self.assertIsInstance(config_dir, Path)
         self.assertEqual(repo_file_mode, FILE_MODE)
         self.assertGreater(DIR_MODE, 0)
 
