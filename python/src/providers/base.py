@@ -2,7 +2,7 @@
 from collections.abc import AsyncIterator
 from typing import Protocol
 
-from models import ProviderProfile, ProviderProtocol
+from bot.domain.models import ProviderProfile, ProviderProtocol
 
 from providers.contracts import ModelRequest, ModelResponse, ModelStreamEvent
 from providers.credentials import ProviderCredentials
