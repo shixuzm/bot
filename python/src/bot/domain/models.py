@@ -82,6 +82,12 @@ class ProviderProfile(BaseModel):
         parsed = urlsplit(value)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
             raise ValueError("Provider Base URL 必须是有效的 HTTP 或 HTTPS URL")
+        try:
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError("Provider Base URL 端口必须是 1 到 65535 之间的整数") from exc
+        if port is not None and not 1 <= port <= 65535:
+            raise ValueError("Provider Base URL 端口必须是 1 到 65535 之间的整数")
         if parsed.username or parsed.password:
             raise ValueError("Base URL 不允许嵌入用户名或密码，请使用凭据字段")
         if parsed.query or parsed.fragment:
