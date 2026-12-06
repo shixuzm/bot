@@ -81,20 +81,33 @@ class ConfigRepository:
             serialized.pop("headers", None)
             new_metadata.append(serialized)
 
-            record = secrets.get(profile.id, {})
-            if not isinstance(record, dict):
-                raise ValueError(f"Profile 凭据记录结构损坏: {profile.id}")
-            record = dict(record)
-            if api_key is not None:
-                if api_key == "":
-                    record.pop("api_key", None)
-                else:
-                    record["api_key"] = self.secure_store.encrypt_secret(api_key)
-            record["headers"] = self.secure_store.encrypt_secret(
-                json.dumps(profile.headers, ensure_ascii=False, sort_keys=True)
-            )
-            secrets[profile.id] = record
-            self._commit_documents(new_metadata, secrets)
+            headers_json = json.dumps(profile.headers, ensure_ascii=False, sort_keys=True)
+            if self._uses_file_backend():
+                record = secrets.get(profile.id, {})
+                if not isinstance(record, dict):
+                    raise ValueError(f"Profile 凭据记录结构损坏: {profile.id}")
+                record = dict(record)
+                if api_key is not None:
+                    if api_key == "":
+                        record.pop("api_key", None)
+                    else:
+                        record["api_key"] = self.secure_store.encrypt_secret(api_key)
+                record["headers"] = self.secure_store.encrypt_secret(headers_json)
+                secrets[profile.id] = record
+                self._commit_documents(new_metadata, secrets)
+            else:
+                previous = {
+                    "api_key": self.credential_backend.get_secret(profile.id, "api_key"),
+                    "headers": self.credential_backend.get_secret(profile.id, "headers"),
+                }
+                try:
+                    if api_key is not None:
+                        self.credential_backend.set_secret(profile.id, "api_key", api_key)
+                    self.credential_backend.set_secret(profile.id, "headers", headers_json)
+                    self._commit_documents(new_metadata, secrets)
+                except Exception:
+                    self._restore_external_secrets(profile.id, previous)
+                    raise
         return profile
 
     def delete_profile(self, profile_id):
@@ -107,8 +120,21 @@ class ConfigRepository:
                 raise ValueError("本地 Profile 或凭据文件结构损坏")
             # 不解密其他 Profile；损坏记录也可以被单独删除。
             new_metadata = [item for item in metadata if item.get("id") != profile_id]
-            secrets.pop(profile_id, None)
-            self._commit_documents(new_metadata, secrets)
+            if self._uses_file_backend():
+                secrets.pop(profile_id, None)
+                self._commit_documents(new_metadata, secrets)
+            else:
+                previous = {
+                    "api_key": self.credential_backend.get_secret(profile_id, "api_key"),
+                    "headers": self.credential_backend.get_secret(profile_id, "headers"),
+                }
+                try:
+                    self.credential_backend.delete_secret(profile_id, "api_key")
+                    self.credential_backend.delete_secret(profile_id, "headers")
+                    self._commit_documents(new_metadata, secrets)
+                except Exception:
+                    self._restore_external_secrets(profile_id, previous)
+                    raise
 
     def get_api_key(self, profile_id):
         with self._locked():
@@ -119,6 +145,19 @@ class ConfigRepository:
         with self._locked():
             self._recover_transaction()
             return self._read_headers(profile_id)
+
+
+    def _uses_file_backend(self):
+        from credential_backend import EncryptedFileCredentialBackend
+        return isinstance(self.credential_backend, EncryptedFileCredentialBackend)
+
+    def _restore_external_secrets(self, profile_id, previous):
+        # 尽力回滚外部凭据后端；原始异常仍向调用方传播。
+        for key, value in previous.items():
+            try:
+                self.credential_backend.set_secret(profile_id, key, value)
+            except Exception:
+                pass
 
     def _read_headers(self, profile_id):
         raw = self.credential_backend.get_secret(profile_id, "headers")
