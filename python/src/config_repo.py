@@ -35,6 +35,7 @@ class ConfigRepository:
 
     def list_profiles(self):
         with self._locked():
+            self._recover_transaction()
             metadata = self._read_json(self.profiles_file, [])
             if not isinstance(metadata, list):
                 raise ValueError("Profile 元数据根节点必须是数组")
@@ -51,6 +52,7 @@ class ConfigRepository:
 
     def get_profile(self, profile_id):
         with self._locked():
+            self._recover_transaction()
             for item in self._read_json(self.profiles_file, []):
                 if item.get("id") == profile_id:
                     profile = ProviderProfile(**item)
@@ -64,6 +66,7 @@ class ConfigRepository:
     def save_profile(self, profile, api_key=None):
         self._ensure_config_dir()
         with self._locked():
+            self._recover_transaction()
             metadata = self._read_json(self.profiles_file, [])
             secrets = self._read_json(self.secrets_file, {})
             if not isinstance(metadata, list) or not isinstance(secrets, dict):
@@ -108,10 +111,12 @@ class ConfigRepository:
 
     def get_api_key(self, profile_id):
         with self._locked():
+            self._recover_transaction()
             return self.credential_backend.get_secret(profile_id, "api_key")
 
     def get_headers(self, profile_id):
         with self._locked():
+            self._recover_transaction()
             return self._read_headers(profile_id)
 
     def _read_headers(self, profile_id):
