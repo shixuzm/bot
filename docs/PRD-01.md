@@ -46,7 +46,7 @@ PRD-01 只负责项目骨架、基础配置、依赖锁定、MCP 示例链路和
 
 ## 4. 框架与工程决策
 
-- 首轮语言仅 Python；Node/TypeScript 对等实现延后至可选 PR-7。
+- 首轮语言仅 Python；Node/TypeScript 对等实现延后至可选 PRD-07。
 - 起步采用 pydantic-ai，利用其 MCPToolset 支持单 Agent 与本地工具链路。
 - CrewAI 是多角色流程需要明确后再评估的备选，不是当前强制运行时依赖。
 - LangChain 的 MCP 路径在 PRD-01 环境中遇到 client extra 导入问题，因此没有作为当前 MCP 主路径。
@@ -73,14 +73,14 @@ PRD-01 只负责项目骨架、基础配置、依赖锁定、MCP 示例链路和
 | --- | --- | --- |
 | PRD-02 | Provider Profile、协议、Adapter、Registry、Factory、模型目录与能力解析 | 替换临时单组客户端配置 |
 | PRD-02b | 本地加密配置、Key/Header 存储、凭据后端和缓存 | 独立阶段；当前实验性代码需单独验收 |
-| PR-3 | TaskPackage、状态机、人工批准/驳回 | 不属于 PRD-01 |
-| PR-4 | 同进程串行 Worker 分发 | 不属于 PRD-01 |
-| PR-4.5 | Worker 进程隔离 | 不属于 PRD-01 |
-| PR-5 | 内部群聊模块 | 不属于 PRD-01 |
-| PR-6 | 结果汇聚与验收报告 | 不属于 PRD-01 |
-| PR-6.5 | 本地桌面应用壳 | 不属于 PRD-01 |
-| PR-7 | Node/TS 对等实现（可选） | 不属于 PRD-01 |
-| PR-8 | 远程 Worker 分发 | 不属于 PRD-01 |
+| PRD-03 | TaskPackage、状态机、人工批准/驳回 | 不属于 PRD-01 |
+| PRD-04 | 同进程串行 Worker 分发 | 不属于 PRD-01 |
+| PRD-04.5 | Worker 进程隔离 | 不属于 PRD-01 |
+| PRD-05 | 内部群聊模块 | 不属于 PRD-01 |
+| PRD-06 | 结果汇聚与验收报告 | 不属于 PRD-01 |
+| PRD-06.5 | 本地桌面应用壳 | 不属于 PRD-01 |
+| PRD-07 | Node/TS 对等实现（可选） | 不属于 PRD-01 |
+| PRD-08 | 远程 Worker 分发 | 不属于 PRD-01 |
 
 PRD-01 的临时 `config.py` 和 `hello_agent.py` 不应被误认为最终 Provider 架构。后续迁移应保留必要的自检能力，并以 PRD-02 的统一接口为准。
 
