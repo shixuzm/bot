@@ -149,7 +149,7 @@ def check_default_compat() -> None:
 
 def check_provider_dependencies() -> None:
     package = Path(__file__).resolve().parents[2] / "src" / "providers"
-    forbidden = ("openai", "anthropic", "config_repo", "secure_store", "from config import", "import config")
+    forbidden = ("openai", "anthropic", "config_repo", "secure_store", "from config import", "import config", "from bot.core.config import", "import bot.core.config")
     for source in package.glob("**/*.py"):
         text = source.read_text(encoding="utf-8")
         for item in forbidden:
