@@ -2,8 +2,8 @@
 import tempfile
 from pathlib import Path
 
-from config_repo import ConfigRepository
-from models import CapabilityState, ModelMeta, ProviderProfile, ProviderProtocol
+from bot.storage.config_repo import ConfigRepository
+from bot.domain.models import CapabilityState, ModelMeta, ProviderProfile, ProviderProtocol
 from providers.credentials import ProviderCredentials
 
 
