@@ -1,0 +1,94 @@
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from config_repo import ConfigRepository
+from models import ProviderProfile, ProviderProtocol
+
+
+def profile(name="Provider", headers=None):
+    return ProviderProfile(
+        name=name,
+        protocol=ProviderProtocol.OPENAI_CHAT,
+        base_url="https://example.test/v1",
+        headers=headers or {},
+    )
+
+
+class ConfigRepositoryTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        root = Path(self.temp.name)
+        self.repo = ConfigRepository(config_path=root / "config", cache_path=root / "cache")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_round_trip_and_secret_not_plaintext(self):
+        item = profile(headers={"X-Test": "header-secret"})
+        self.repo.save_profile(item, api_key="api-secret")
+        self.assertEqual(self.repo.get_profile(item.id).headers, {"X-Test": "header-secret"})
+        self.assertEqual(self.repo.get_api_key(item.id), "api-secret")
+        self.assertNotIn("api-secret", self.repo.profiles_file.read_text())
+        self.assertNotIn("api-secret", self.repo.secrets_file.read_text())
+        self.assertNotIn("header-secret", self.repo.secrets_file.read_text())
+
+    def test_corrupt_secret_is_isolated_and_profile_can_be_deleted(self):
+        first = profile("first", {"X-Test": "first-secret"})
+        second = profile("second", {"X-Test": "second-secret"})
+        self.repo.save_profile(first, api_key="first-key")
+        self.repo.save_profile(second, api_key="second-key")
+        secrets = json.loads(self.repo.secrets_file.read_text())
+        secrets[first.id]["headers"] = "not-a-fernet-token"
+        self.repo._write_json(self.repo.secrets_file, secrets)
+
+        listed = self.repo.list_profiles()
+        by_id = {item.id: item for item in listed}
+        self.assertEqual(by_id[first.id].headers, {})
+        self.assertEqual(by_id[second.id].headers, {"X-Test": "second-secret"})
+        self.repo.delete_profile(first.id)
+        self.assertIsNone(self.repo.get_profile(first.id))
+        self.assertIsNotNone(self.repo.get_profile(second.id))
+
+    def test_transaction_journal_recovers_both_documents(self):
+        self.repo._ensure_config_dir()
+        expected = profile("recovered")
+        metadata = [expected.model_dump(mode="json", exclude_none=True)]
+        metadata[0].pop("headers", None)
+        secrets = {expected.id: {"headers": self.repo.secure_store.encrypt_secret("{}")}}
+        self.repo._write_json(
+            self.repo.journal_file, {"profiles": metadata, "secrets": secrets}
+        )
+        self.assertEqual(self.repo.list_profiles()[0].id, expected.id)
+        self.assertFalse(self.repo.journal_file.exists())
+        self.assertEqual(json.loads(self.repo.secrets_file.read_text()), secrets)
+
+    def test_invalid_base_url_and_duplicate_model_ids_rejected(self):
+        with self.assertRaises(ValueError):
+            ProviderProfile(name="bad", protocol=ProviderProtocol.OPENAI_CHAT, base_url="file:///tmp")
+        with self.assertRaises(ValueError):
+            ProviderProfile(
+                name="duplicate",
+                protocol=ProviderProtocol.OPENAI_CHAT,
+                base_url="https://example.test",
+                models=[{"model_id": "same"}, {"model_id": "same"}],
+            )
+
+    def test_encryption_key_is_private_and_corruption_is_reported(self):
+        item = profile()
+        self.repo.save_profile(item, api_key="secret")
+        key = self.repo.secure_store.key_file
+        self.assertTrue(key.exists())
+        if sys.platform != "win32":
+            self.assertEqual(key.stat().st_mode & 0o777, 0o600)
+        key.write_text("invalid", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            self.repo.get_api_key(item.id)
+
+
+if __name__ == "__main__":
+    unittest.main()
