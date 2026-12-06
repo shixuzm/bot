@@ -5,11 +5,11 @@
 - [项目总计划书（PRD）](PRD.md) — 产品愿景、范围、功能/非功能需求、项目级验收与发布策略
 - [PRD-00 产品基础设定与架构边界](PRD-00.md) — 长期产品边界、架构和技术决策
 - [PRD-01 Python 项目骨架交付记录](PRD-01.md) — PRD-01 实际交付与验证记录
-- [PRD-02 Provider 实施计划](PRD-02.md) — Provider 接入层切片与验收标准
+- [PRD-02 Provider 与凭据存储计划](PRD-02.md) — Provider 接入、本地凭据存储切片与验收标准
 
 ## 文档分工
 
-PRD.md 是项目总需求、阶段索引和依赖路线；PRD-00.md 记录长期架构约束；PRD-01.md 记录已完成的骨架交付事实；PRD-02.md 规划 Provider 接入实现。
+PRD.md 是项目总需求、阶段索引和依赖路线；PRD-00.md 记录长期架构约束；PRD-01.md 记录已完成的骨架交付事实；PRD-02.md 规划 Provider 接入与本地凭据存储实现。
 
 ## 当前仓库目录结构
 
@@ -66,7 +66,7 @@ bot/
 | `python/src/providers/` | Provider 统一接口、请求/响应契约、凭据类型和错误模型 |
 | `python/tests/` | 自动化单元测试 |
 | `python/requirements-lock.txt` | 运行依赖版本锁定 |
-| `python/requirements-dev.txt` | 开发与测试工具依赖 |
+| `python/requirements-dev.txt` | 开发辅助依赖；测试使用内置 unittest |
 
 ### 当前 Provider 实现边界
 
@@ -109,7 +109,7 @@ cd python && .venv/bin/python src/provider_contract_check.py
 单元测试：
 
 ```bash
-cd python && python -m pytest
+cd python && python -m unittest discover -s tests -v
 ```
 
 ## 当前技术基线与状态
@@ -118,8 +118,7 @@ cd python && python -m pytest
 - Agent 起步框架：pydantic-ai；其他框架按实际需求评估。
 - MCP：作为外部工具挂载通道。
 - PRD-00、PRD-01：已完成。
-- PRD-02：PRD-02.1 契约开发中；整体 Provider 能力待验收。
-- PRD-02b：本地加密存储复审已完成，仍待专项最终验收。
+- PRD-02：PRD-02.1 契约开发中；本地凭据存储实验性实现存在；整体 Provider 能力与存储边界待验收。
 
 ## 开发规则
 

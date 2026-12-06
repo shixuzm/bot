@@ -1,4 +1,4 @@
-"""临时开发兜底配置：从 .env 读取单组参数。多 Profile、本地加密配置与 Key 存储属于 PR-2b。"""
+"""临时开发兜底配置：从 .env 读取单组参数。多 Profile、本地加密配置与 Key 存储属于 PRD-02。"""
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 

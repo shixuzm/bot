@@ -48,7 +48,10 @@ class ConfigRepository:
     def get_profile(self, profile_id):
         with self._locked():
             self._recover_transaction()
-            for item in self._read_json(self.profiles_file, []):
+            metadata = self._read_json(self.profiles_file, [])
+            if not isinstance(metadata, list):
+                raise ValueError("Profile 元数据根节点必须是数组")
+            for item in metadata:
                 if item.get("id") == profile_id:
                     return ProviderProfile(**item)
             return None

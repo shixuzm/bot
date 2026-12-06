@@ -1,2 +1,2 @@
-# Optional development/test dependencies
-pytest==8.4.2
+# 开发辅助依赖
+# 单元测试使用 Python 内置 unittest，不引入 pytest。

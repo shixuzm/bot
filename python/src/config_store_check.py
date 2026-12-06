@@ -1,4 +1,4 @@
-"""PR-2b 本地配置、加密 Key 与远程缓存自检；不调用真实模型。"""
+"""PRD-02 本地配置、加密 Key 与远程缓存自检；不调用真实模型。"""
 import tempfile
 from pathlib import Path
 
@@ -103,7 +103,7 @@ def main() -> None:
         edge._write_json(edge.secrets_file, secrets)
         expect_value_error(lambda: edge.get_headers(profile.id), "损坏请求头 JSON 应归一化为 ValueError")
 
-    print("PR-2b 本地 Profile、加密 Key、请求头与远程缓存边界自检通过")
+    print("PRD-02 本地 Profile、加密 Key、请求头与远程缓存边界自检通过")
 
 
 if __name__ == "__main__":

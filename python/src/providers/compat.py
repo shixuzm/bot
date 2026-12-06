@@ -12,6 +12,7 @@ from providers.contracts import (
     ModelRequest,
     ModelResponse,
     ModelStreamEvent,
+    StreamEventType,
 )
 from providers.errors import InvalidConfigurationError, UnsupportedProtocolError
 
@@ -76,6 +77,10 @@ def normalize_stream_event(event: ModelStreamEvent) -> dict[str, Any]:
     }
     if event.usage is not None:
         payload["usage"] = event.usage.model_dump(mode="json")
+    if event.type == StreamEventType.ERROR:
+        payload["error_code"] = event.error_code
+        if event.error_message is not None:
+            payload["error_message"] = event.error_message
     return payload
 
 

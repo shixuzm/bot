@@ -23,7 +23,7 @@ class ModelRequest(BaseModel):
 
     model_id: str = Field(min_length=1)
     messages: list[ChatMessage] = Field(min_length=1)
-    temperature: float | None = Field(default=None, ge=0, le=2)
+    temperature: float | None = Field(default=None, ge=0, le=2, strict=True)
     max_tokens: int | None = Field(default=None, gt=0, strict=True)
 
     @field_validator("model_id")

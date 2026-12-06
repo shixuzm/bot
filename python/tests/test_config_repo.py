@@ -87,6 +87,12 @@ class ConfigRepositoryTests(unittest.TestCase):
         self.assertFalse(self.repo.journal_file.exists())
         self.assertEqual(json.loads(self.repo.secrets_file.read_text()), secrets)
 
+    def test_get_profile_rejects_non_list_metadata(self):
+        self.repo._ensure_config_dir()
+        self.repo.profiles_file.write_text('{"id":"bad-root"}', encoding="utf-8")
+        with self.assertRaises(ValueError):
+            self.repo.get_profile("bad-root")
+
     def test_invalid_base_url_and_duplicate_model_ids_rejected(self):
         with self.assertRaises(ValueError):
             ProviderProfile(name="bad", protocol=ProviderProtocol.OPENAI_CHAT, base_url="file:///tmp")

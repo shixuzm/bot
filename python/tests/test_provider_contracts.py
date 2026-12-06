@@ -42,7 +42,7 @@ class ModelRequestTests(unittest.TestCase):
 
     def test_temperature_and_max_tokens_boundaries(self) -> None:
         message = ChatMessage(role=ChatRole.USER, content="hello")
-        for temperature in (-0.01, 2.01):
+        for temperature in (-0.01, 2.01, True, False):
             with self.subTest(temperature=temperature), self.assertRaises(ValidationError):
                 ModelRequest(model_id="model-a", messages=[message], temperature=temperature)
         for max_tokens in (0, -1, True):
@@ -132,6 +132,22 @@ class StreamEventTests(unittest.TestCase):
     def test_compat_stream_serializes_enum_as_string(self) -> None:
         payload = normalize_stream_event(ModelStreamEvent(type=StreamEventType.TEXT_DELTA, text_delta="hi"))
         self.assertEqual(payload["type"], "text_delta")
+
+    def test_compat_error_event_preserves_error_fields(self) -> None:
+        event = ModelStreamEvent(
+            type="error",
+            error_code="provider_response_error",
+            error_message="upstream response failed",
+        )
+        payload = normalize_stream_event(event)
+        self.assertEqual(payload["error_code"], "provider_response_error")
+        self.assertEqual(payload["error_message"], "upstream response failed")
+
+        normal_payload = normalize_stream_event(
+            ModelStreamEvent(type=StreamEventType.TEXT_DELTA, text_delta="hi")
+        )
+        self.assertNotIn("error_code", normal_payload)
+        self.assertNotIn("error_message", normal_payload)
 
 
 if __name__ == "__main__":

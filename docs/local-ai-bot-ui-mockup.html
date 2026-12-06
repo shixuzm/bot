@@ -94,7 +94,7 @@
 
     <div class="layout">
       <aside>
-        <div class="nav-group">已落地模块</div>
+        <div class="nav-group">当前模块</div>
         <a class="nav-item active" href="#overview">概览</a>
         <a class="nav-item" href="#profiles">Provider Profiles</a>
         <a class="nav-item" href="#models">模型与能力</a>
@@ -112,7 +112,7 @@
           <div class="status-row">
             <span class="chip green">● MCP 工具清单自检通过</span>
             <span class="chip gray">● 真实模型未连接：Key 为空</span>
-            <span class="chip blue">● PR-2b 本地加密存储模块已落地</span>
+            <span class="chip yellow">● PRD-02 本地加密存储为实验性实现</span>
             <span class="chip yellow">● 桌面 GUI 框架尚未定稿</span>
           </div>
 
@@ -158,7 +158,7 @@
                 <tr>
                   <td><code>config_store_check.py</code></td>
                   <td>临时目录内验证 Profile 保存读取、Key / 请求头加解密往返、远程缓存往返和删除清空</td>
-                  <td><span class="badge blue">PR-2b 自检</span></td>
+                  <td><span class="badge blue">PRD-02 存储自检</span></td>
                 </tr>
               </tbody>
             </table>
@@ -169,7 +169,7 @@
           <h2>Provider Profile 设置</h2>
           <p class="muted">字段对应 <code>ProviderProfile</code>；API Key 与请求头进入 Fernet Secret 区，不写入 <code>profiles.json</code> 明文。界面原型尚未接线到保存仓库。</p>
 
-          <div class="empty">当前没有持久化 Profile。空状态对应本地配置目录尚未创建；PR-2 将补 Provider 注册表、协议适配器和客户端工厂。</div>
+          <div class="empty">当前没有持久化 Profile。空状态对应本地配置目录尚未创建；PRD-02 将补 Provider 注册表、协议适配器和客户端工厂。</div>
 
           <h3>新建 Profile（原型字段）</h3>
           <div class="form-grid">
@@ -208,7 +208,7 @@
           <table>
             <thead><tr><th>协议值</th><th>模型代码现状</th><th>界面状态</th></tr></thead>
             <tbody>
-              <tr><td><code>openai_chat</code></td><td>枚举已定义；适配器与客户端工厂待 PR-2</td><td><span class="badge yellow">首轮目标</span></td></tr>
+              <tr><td><code>openai_chat</code></td><td>枚举已定义；适配器与客户端工厂待 PRD-02</td><td><span class="badge yellow">首轮目标</span></td></tr>
               <tr><td><code>openai_responses</code></td><td>枚举已定义；无适配器</td><td><span class="badge gray">暂不可用</span></td></tr>
               <tr><td><code>anthropic_messages</code></td><td>枚举已定义；无适配器</td><td><span class="badge gray">暂不可用</span></td></tr>
               <tr><td><code>gemini_native</code></td><td>枚举已定义；无适配器</td><td><span class="badge gray">暂不可用</span></td></tr>
@@ -295,8 +295,8 @@
             <tbody>
               <tr><td><code>app_env</code></td><td><code>development</code></td><td>临时 pydantic-settings</td></tr>
               <tr><td><code>log_level</code></td><td><code>info</code></td><td>临时 pydantic-settings</td></tr>
-              <tr><td><code>openai_base_url</code> / <code>openai_api_key</code> / <code>openai_model</code></td><td>空；Key 为空时不初始化客户端</td><td>PR-2 前的兜底配置</td></tr>
-              <tr><td><code>anthropic_api_key</code> / <code>anthropic_model</code></td><td>空；Anthropic 协议适配后续切片</td><td>PR-2 前的兜底配置</td></tr>
+              <tr><td><code>openai_base_url</code> / <code>openai_api_key</code> / <code>openai_model</code></td><td>空；Key 为空时不初始化客户端</td><td>PRD-02 前的兜底配置</td></tr>
+              <tr><td><code>anthropic_api_key</code> / <code>anthropic_model</code></td><td>空；Anthropic 协议适配后续切片</td><td>PRD-02 前的兜底配置</td></tr>
             </tbody>
           </table>
         </section>
@@ -315,7 +315,7 @@
           </table>
         </section>
 
-        <p class="offline">离线单文件：无外部 CSS、JS、字体或网络请求；界面状态以仓库当前 Python 源码、PR-00 边界文档和 PR-2b 已落地模块为准。</p>
+        <p class="offline">离线单文件：无外部 CSS、JS、字体或网络请求；界面状态以仓库当前 Python 源码、PRD-00 边界文档和 PRD-02 实验性存储模块为准。</p>
       </main>
     </div>
   </div>

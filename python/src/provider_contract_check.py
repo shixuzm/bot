@@ -1,4 +1,4 @@
-"""PR-02.1 契约自检：接口可导入、凭据不进普通序列化、Provider 层不依赖存储或厂商 SDK。"""
+"""PRD-02.1 契约自检：接口可导入、凭据不进普通序列化、Provider 层不依赖存储或厂商 SDK。"""
 from contextlib import suppress
 from pathlib import Path
 
@@ -118,6 +118,15 @@ def check_default_compat() -> None:
     assert response_payload["usage"] == usage.model_dump(mode="json")
     assert event_payload["text_delta"] == "ok"
 
+    error_event = ModelStreamEvent(
+        type="error",
+        error_code="provider_response_error",
+        error_message="upstream response failed",
+    )
+    error_payload = normalize_stream_event(error_event)
+    assert error_payload["error_code"] == "provider_response_error"
+    assert error_payload["error_message"] == "upstream response failed"
+
     ensure_default_protocol(DEFAULT_PROTOCOL)
     for protocol in ProviderProtocol:
         if protocol == DEFAULT_PROTOCOL:
@@ -154,7 +163,7 @@ def main() -> None:
     check_provider_dependencies()
     assert issubclass(ProviderAdapter, object)
     assert issubclass(ModelClient, object)
-    print("PR-02.1 Provider 契约自检通过：接口、凭据边界与依赖隔离正常")
+    print("PRD-02.1 Provider 契约自检通过：接口、凭据边界与依赖隔离正常")
 
 
 if __name__ == "__main__":
