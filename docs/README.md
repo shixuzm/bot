@@ -40,14 +40,8 @@ bot/
     │       ├── config_store_check.py
     │       └── provider_contract_check.py
     ├── src/
-    │   ├── config.py
-    │   ├── config_repo.py              # 旧导入兼容入口
-    │   ├── credential_backend.py      # 旧导入兼容入口
     │   ├── hello_agent.py
     │   ├── mcp_server_demo.py
-    │   ├── models.py                  # 旧导入兼容入口
-    │   ├── paths.py                   # 旧导入兼容入口
-    │   ├── secure_store.py             # 旧导入兼容入口
     │   ├── bot/
     │   │   ├── __init__.py
     │   │   ├── core/
@@ -87,7 +81,7 @@ bot/
 | `.github/workflows/` | CI 工作流；当前运行单元测试和存储/Provider 边界检查 |
 | `docs/` | 产品需求、阶段计划与交付记录 |
 | `UI.html` | 项目根目录的界面参考原型 |
-| `python/src/` | Python Agent 运行时代码及旧导入兼容入口 |
+| `python/src/` | Python Agent 运行时代码与规范包入口 |
 | `python/scripts/checks/` | 开发与 CI 使用的独立自检脚本，不进入运行时包 |
 | `python/src/bot/core/` | 应用级基础设施与环境配置 |
 | `python/src/bot/domain/` | 与外部服务和基础设施无关的领域模型 |
@@ -97,9 +91,9 @@ bot/
 | `python/requirements-lock.txt` | 运行依赖版本锁定 |
 | `python/requirements-dev.txt` | 开发辅助依赖；测试使用内置 unittest |
 
-### Storage 迁移与兼容入口
+### 标准包入口与旧文件清理
 
-存储正式实现位于 `python/src/bot/storage/`。根目录下的 `config_repo.py`、`credential_backend.py`、`secure_store.py` 和 `paths.py` 仅保留旧导入路径兼容转发；新代码应统一从 `bot.storage` 子模块导入。迁移不改变现有配置文件格式、数据目录、加密密钥位置或凭据回滚语义。
+`python/src/bot/` 是唯一规范包入口。配置、领域模型和存储实现分别从 `bot.core.config`、`bot.domain.models` 与 `bot.storage` 导入；旧的顶层兼容转发文件已清理。迁移不改变现有配置文件格式、数据目录、加密密钥位置或凭据回滚语义。
 
 ### 当前 Provider 实现边界
 
