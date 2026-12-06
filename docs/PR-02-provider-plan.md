@@ -103,6 +103,18 @@ PR-2 完成后应具备：
 - 默认模型 ID 必须对应 Profile 已配置模型；非法值在构造阶段拒绝。
 - 默认兼容层接受 OpenAI 风格 `model` 别名；非默认协议返回 `UnsupportedProtocolError`。
 - 普通响应和流式响应都有明确结束、错误和取消语义。
+
+### 4.1 当前内部请求与流事件约束（PR-02.1）
+
+- `ModelRequest.model_id` 去除首尾空格后不能为空；`messages` 至少包含一条消息。
+- 当前消息角色限定为 `system`、`user`、`assistant`、`tool`；消息内容当前仅为字符串。
+- `temperature` 可省略，显式的 `0` 必须保留；取值范围为 0 至 2（含边界）。
+- `max_tokens` 可省略；显式值必须为严格正整数，不接受布尔值。
+- 流事件顺序为 `start -> (text_delta | usage)* -> (end | error)`；必须且只能有一个起始事件和一个终态事件。
+- `usage` 事件必须携带用量；`error` 事件必须携带稳定错误码。终态之后禁止继续发送事件。
+- 调用方取消使用 Python `asyncio.CancelledError` 传播，不伪装成服务端 `end` 或 `error`；未来 Adapter 必须在清理路径关闭底层响应流。
+- 工具调用结构和多模态 content parts 暂不实现。后续应以可选结构化字段扩展消息契约，保持现有字符串 content 的兼容性；不得把厂商 SDK 对象直接放入内部契约。
+
 - PR-02.1 不解析多模态消息部件、工具调用结构或其他协议专有事件。
 - 明确 PR-2b CredentialBackend 如何接入，不将存储实现耦合到 Adapter。
 
