@@ -71,7 +71,7 @@ def normalize_response(response: ModelResponse) -> dict[str, Any]:
 
 def normalize_stream_event(event: ModelStreamEvent) -> dict[str, Any]:
     payload: dict[str, Any] = {
-        "type": event.type,
+        "type": event.type.value,
         "text_delta": event.text_delta,
     }
     if event.usage is not None:
