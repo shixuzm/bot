@@ -1,5 +1,9 @@
 """Provider 请求与流事件契约的单元测试。"""
+import sys
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from pydantic import ValidationError
 
