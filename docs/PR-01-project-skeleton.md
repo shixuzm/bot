@@ -1,130 +1,101 @@
-# PR-01：初始化 Python-only 多 Provider AI Bot 骨架（含审查闸门与多代理分发规划）
+# PR-1：Python-only 项目骨架交付记录
 
-## 1. PR 标题（候选）
+> **状态：** 已完成。  
+> **文档性质：** 记录 PR-1 实际交付内容与验证结果，不作为后续功能的实现计划。  
+> **产品需求：** [项目总 PRD](PRD.md)。  
+> **架构边界：** [PR-00](PR-00-foundation.md)。  
+> **后续阶段：** [PR-02 Provider 计划](PR-02-provider-plan.md)。
 
-- `feat: initialize multi-provider AI bot skeleton with MCP tooling`
-- `feat: bootstrap pydantic-ai agent scaffold, provider config, and review-gated task flow`
+## 1. 阶段目标
 
-## 2. 动机与目标
+建立 Bot 的 Python 工程基础，使后续 Provider、Agent、MCP 工具和任务协作功能能够在可重复的开发环境中逐步实现。
 
-构建一个可接入市面 AI API Key 的 Bot，并在其上支持「草案 AI → 用户审查确认 → 分发子代理 / 群聊」的协作流水线。
+PR-1 只负责项目骨架、基础配置、依赖锁定、MCP 示例链路和项目文档。它不交付多 Provider 注册表、正式加密配置、人工审查闸门、Worker 或桌面应用。
 
-本 PR（PR-01）只交付 Python 项目根基：目录结构、临时 env 兜底配置、依赖锁定、MCP 自检链路与文档。多 Profile、本地加密配置、Provider 注册表、审查闸门、子代理分发按后续 PR 渐进落地。
+## 2. 实际交付范围
 
-## 3. 当前交付范围（本 PR 包含）
-
-### 3.1 文件清单
-
-| 文件 | 用途 |
+| 文件/目录 | 交付用途 |
 | --- | --- |
-| `docs/README.md` | 环境说明、框架选型、MCP 自检方式、下一步清单 |
-| `.env.example` | 高级用户命令行兜底模板；真实 `.env` 不进入版本库 |
-| `.gitignore` | 排除 `.env`、`.venv`、`node_modules`、`dist`、`__pycache__`、sourcemap |
-| `python/src/config.py` | 临时 pydantic-settings 单组参数读取；多 Profile 本地加密配置由 PR-2b 落地 |
-| `python/src/hello_agent.py` | 临时客户端自检骨架；Key 为空时不构造客户端，PR-2 替换为 Profile → Model 工厂 |
-| `python/src/mcp_server_demo.py` | FastMCP 示例服务（`add`、`multiply` 两个工具） |
-| `python/src/agent_mcp_check.py` | in-process MCPToolset 链路自检，校验工具清单可读取 |
-| `python/requirements-lock.txt` | Python 依赖锁定清单（venv freeze） |
-`python/.env` 是本地忽略文件，不属于交付清单；密钥与模型字段留空，不提交、不写入明文。Node/TS 对等实现推迟到 PR-7，PR-1 不保留 Node 骨架。
+| `docs/README.md` | 开发环境、项目文档索引、框架选型和自检入口 |
+| `.env.example` | 高级用户命令行兜底配置模板 |
+| `.gitignore` | 排除真实环境变量、虚拟环境、构建产物和缓存 |
+| `python/src/config.py` | 临时单组环境配置读取 |
+| `python/src/hello_agent.py` | 临时客户端自检骨架；空 Key 时不构造客户端 |
+| `python/src/mcp_server_demo.py` | FastMCP 示例服务，提供 `add`、`multiply` 工具 |
+| `python/src/agent_mcp_check.py` | in-process MCPToolset 链路自检 |
+| `python/requirements-lock.txt` | Python 环境依赖锁定清单 |
 
-### 3.2 已验证版本（Python venv 实测）
+真实 `.env` 和密钥不属于交付文件；本地文件必须被忽略，不得提交。
 
-| 组件 | 版本 |
+## 3. 已记录的开发环境基线
+
+以下版本是 PR-1 交付时记录的实测基线，不代表它们永远是最新版本，也不构成后续必须升级或永久固定的产品要求。
+
+| 组件 | PR-1 记录版本 |
 | --- | --- |
 | Python | 3.12.11 |
 | pydantic-ai | 2.77.0 |
 | CrewAI | 1.15.47 |
-| LangChain | 1.5.2（当前选型未采用其 MCP 路径） |
+| LangChain | 1.5.2 |
 | openai | 2.54.0 |
 | anthropic | 2.16.0 |
 | mcp | 2.3.0 |
 | fastmcp | 4.2.7 |
 
-### 3.3 自检状态
+依赖更新应结合兼容性、许可证、维护状态和自动化测试单独审查，不应只因存在新版本就盲目升级。
 
-- Python MCP 链路自检通过：本地 FastMCP 服务经 MCPToolset 接入，工具清单 `add`、`multiply` 可读取；未调用真实模型。
-- 锁定清单与 venv 已装包比对一致；源码无硬编码密钥；`.env` 密钥字段为空。
-- 真实模型工具调用测试待 API Key 填入后进行；Key 由用户本人申请与填写，助手不代写、不读取明文。
+## 4. 框架与工程决策
 
-## 4. 架构决策
+- 首轮语言仅 Python；Node/TypeScript 对等实现延后至可选 PR-7。
+- 起步采用 pydantic-ai，利用其 MCPToolset 支持单 Agent 与本地工具链路。
+- CrewAI 是多角色流程需要明确后再评估的备选，不是当前强制运行时依赖。
+- LangChain 的 MCP 路径在 PR-1 环境中遇到 client extra 导入问题，因此没有作为当前 MCP 主路径。
+- Bot 内核与未来本地桌面应用壳分层；GUI 框架延后决定。
+- CLI 仅作为高级用户自检/兜底方式，不是 V1 默认交付界面。
 
-### 4.1 框架选型
+## 5. PR-1 验证记录
 
-- 起步采用 **pydantic-ai 2.77.0**：原生 `MCPToolset`，单 Agent + 本地工具链路最轻。
-- 多角色流水线需求明确后再评估 **CrewAI 1.15.47**。
-- LangChain `langchain.mcp` 当前缺少 client extra，导入报错；不影响 pydantic-ai 路线。
+已记录并完成的检查：
 
-### 4.2 目标分层（后续 PR 实现）
+- [x] 本地 FastMCP 示例服务可被 MCPToolset 接入。
+- [x] 可读取 `add`、`multiply` 两个工具的工具清单。
+- [x] 该自检不依赖真实模型调用。
+- [x] 依赖锁定清单与当时虚拟环境安装结果比对一致。
+- [x] 源码未发现硬编码 API Key。
+- [x] 真实 `.env` 不纳入版本库，示例密钥字段为空。
+- [x] PR-1 未保留 Node/TS 骨架。
 
-1. **Provider 适配层**：`ProviderProfile`、协议适配器与模型元数据；分层、实体和能力口径见 PR-00 第 4、5、6 节。
-2. **Bot 对话层**：会话历史、对话方法、超时与空 Key 兜底。
-3. **工具层**：现有 MCP 链路作为外部工具挂载通道。
-4. **审查闸门、分发层、群聊模块、汇聚层**：状态边界、Worker 口径和群聊定义见 PR-00；本 PR 不实现这些模块。
+**验证边界：** MCP 工具清单可读取，不等于真实模型工具调用已验证；真实模型连通性需要用户自行配置有效凭据后另行测试。PR-1 验证也不代表后续 Provider、存储、任务审查或 Worker 功能已完成。
 
-### 4.2.1 已锁定选型
+## 6. 与后续阶段的边界
 
-| 决策点 | 口径 |
-| --- | --- |
-| 首轮语言 | 仅 Python；Node 对等实现延后到 PR-7 |
-| 架构口径 | Provider、审查闸门、Worker、群聊、本地存储与应用壳分层见 PR-00 |
-| 模型能力 | `tool_use`、`image_in`、`reasoning`；`reasoning` 归一厂商 thinking/effort，界面显示具体档位名称 |
-| Bot 形态 | Bot 内核与本地桌面应用壳分层；窗口框架延后选择；CLI 非默认交付入口 |
-| Worker 口径 | 同进程、串行、隔离；先串后并、先隔后通；细节见 PR-00 6.4 |
-| 进程隔离 / 远程分发 | 各自独立后续切片；不并入首轮 PR-4 |
-
-### 4.3 后续 PR 切片
-
-| PR | 内容 | 复用现有 |
+| 后续阶段 | 交付内容 | 与 PR-1 的关系 |
 | --- | --- | --- |
-| PR-1 | 骨架入库：目录、忽略规则、临时 env 兜底配置、依赖锁定、文档、MCP 自检 | 本 PR |
-| PR-2 | Provider 注册表 + 协议抽象 + 客户端工厂 + 模型目录归一化 | 参考临时 `config.py` 的空 Key 兜底；持久化模型由 PR-2b 提供 |
-| PR-2b | 本地加密配置、Key 存储与远程响应缓存 | 依赖 PR-1，供 PR-2 使用 |
-| PR-3 | 任务包模型 + 状态机 + 人工审查闸门（JSON/Markdown 产物、批准/驳回） | 复用 pydantic 模型惯例 |
-| PR-4 | 层级子代理分发（同进程、串行、隔离）：Dispatcher、Worker 指派回收与结果接口 | 复用 MCP 服务与自检模式 |
-| PR-4.5（独立切片） | Worker 进程隔离（stdio 子进程）；接口不变，仅替换执行后端 | 复用 PR-4 Worker 抽象 |
-| PR-5 | 群聊模块（Bot 功能之一）：消息广播、认领、会话日志，开放 Worker 互通；并发派发在此阶段评估 | 依赖 PR-4.5 |
-| PR-6 | 结果汇聚与验收报告 | 复用模型校验惯例 |
-| PR-6.5 | 本地应用壳：设置、审查、状态与结果视图；框架在切片前定稿 | 依赖 PR-3 状态接口与 PR-4 结果接口 |
-| PR-7（可选） | Node/TS 对等实现：按稳定后的 Python 内核契约补客户端；PR-1 不预留 Node 骨架 | 无 PR-1 Node 代码可复用 |
-| PR-8（独立切片） | 远程 Worker 分发：MCP Streamable HTTP / A2A 交接、鉴权、断线与重试 | 复用 Worker 接口契约 |
+| PR-2 | Provider Profile、协议、Adapter、Registry、Factory、模型目录与能力解析 | 替换临时单组客户端配置 |
+| PR-2b | 本地加密配置、Key/Header 存储、凭据后端和缓存 | 独立阶段；当前实验性代码需单独验收 |
+| PR-3 | TaskPackage、状态机、人工批准/驳回 | 不属于 PR-1 |
+| PR-4 | 同进程串行 Worker 分发 | 不属于 PR-1 |
+| PR-4.5 | Worker 进程隔离 | 不属于 PR-1 |
+| PR-5 | 内部群聊模块 | 不属于 PR-1 |
+| PR-6 | 结果汇聚与验收报告 | 不属于 PR-1 |
+| PR-6.5 | 本地桌面应用壳 | 不属于 PR-1 |
+| PR-7 | Node/TS 对等实现（可选） | 不属于 PR-1 |
+| PR-8 | 远程 Worker 分发 | 不属于 PR-1 |
 
-## 5. 参考项目与许可证处理
+PR-1 的临时 `config.py` 和 `hello_agent.py` 不应被误认为最终 Provider 架构。后续迁移应保留必要的自检能力，并以 PR-2 的统一接口为准。
 
-参考仓库清单、许可证结论和代码借用边界统一见 PR-00 第 9 节；本骨架不拷贝第三方源码。
+## 7. PR-1 验收结论
 
-## 6. 接口配置参考
+PR-1 的目标限定为 Python 项目骨架和 MCP 自检链路。根据本阶段已记录的交付与验证结果，PR-1 标记为**已完成**。
 
-OpenAI 兼容端点（DeepSeek；日常填入本地加密配置，`.env` 仅高级用户兜底）：
+以下事项不由 PR-1 验收覆盖：
 
-- `OPENAI_BASE_URL=https://api.deepseek.com`
-- `OPENAI_API_KEY=`（用户本人在平台申请）
-- `OPENAI_MODEL=deepseek-flash`；复杂推理可选 `deepseek-v4-pro`
-- Anthropic 兼容地址：`https://api.deepseek.com/anthropic`
-- 来源：<https://api-docs.deepseek.com/zh-cn/>
+- 真实 Provider API 的完整兼容性。
+- 多 Profile 管理与本地加密凭据的正式验收。
+- 真实模型的工具调用与流式行为。
+- 任务审查、Worker、群聊、结果汇聚和桌面应用。
+- 生产级打包、跨操作系统安装和升级。
 
-## 7. 不在本 PR 范围
+## 8. 维护规则
 
-网关转发、Key 池、限流熔断、负载均衡、语义缓存、虚拟 Key、流式脱敏、Web 管理台、Docker/Helm 部署；真实模型连通测试；群聊模块；结果汇聚报告。
-
-## 8. 决策记录（已确认）
-
-1. 产品定位、Provider、模型目录、额度、Worker、存储、订阅、仓库与许可证策略统一见 PR-00 第 6、7、9 节。
-2. 本骨架首轮仅 Python；Node 对等实现延后到 PR-7。
-3. 核心对话层与传输解耦；CLI 仅留给高级用户自行安装配置，不是默认交付入口。
-4. MCP 示例链路只验证工具清单读取，不调用真实模型。
-
-## 9. 后续开放议题（不阻塞 PR-1 / PR-2）
-
-- 并发派发的结果回收顺序与上下文隔离方案。
-- 远程 Worker 的鉴权、超时、断线恢复与结果一致性。
-- Anthropic 适配器的消息格式与工具调用翻译。
-- 公开仓切出时的依赖许可证审计与 LICENSE 选择。
-
-## 10. 审查清单（合并前逐项核对）
-
-- [x] 事实可核验：版本、接口地址、参考仓库许可证均有来源，未编造链接与数据。
-- [x] 代码自检：Python MCP 链路通过；依赖锁定与安装一致；PR-1 不含 Node/TS 骨架。
-- [x] 只留成品：无 `__pycache__`、构建中间产物、临时抓取文件入库。
-- [x] 改动归属：源码、配置、文档分层清晰；第三方思路未混入未标注代码。
-- [x] 目标进展：环境骨架、框架选型、审查决策、仓库策略已记入长期目标。
-- [x] 凭证安全：无硬编码 Key；`.env` 不提交；明文凭证不进入日志与提交信息。
+PR-1 文档以历史交付事实为主。若后续源码发生变化，应在对应阶段文档记录新实现，不应静默改写本阶段的历史验证结论。当前项目状态以 [PR 路线图](PR-ROADMAP.md) 为准。
