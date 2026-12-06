@@ -4,6 +4,7 @@ from pathlib import Path
 
 from config_repo import ConfigRepository
 from models import CapabilityState, ModelMeta, ProviderProfile, ProviderProtocol
+from providers.credentials import ProviderCredentials
 
 
 def expect_value_error(fn, label: str) -> None:
@@ -19,7 +20,6 @@ def make_profile() -> ProviderProfile:
         name="DeepSeek",
         protocol=ProviderProtocol.OPENAI_CHAT,
         base_url="https://api.deepseek.com/",
-        headers={"X-Api-Key": "secret-header"},
         models=[
             ModelMeta(
                 model_id="deepseek-flash",
@@ -41,14 +41,21 @@ def main() -> None:
         assert repo.get_headers("missing") == {}
 
         profile = make_profile()
-        repo.save_profile(profile, api_key="test-key")
+        repo.save_profile(
+            profile,
+            credentials=ProviderCredentials(
+                api_key="test-key",
+                headers={"X-Api-Key": "secret-header"},
+            ),
+        )
 
         loaded = repo.get_profile(profile.id)
         assert loaded is not None
         assert loaded.base_url == "https://api.deepseek.com"
-        assert loaded.headers == {"X-Api-Key": "secret-header"}
-        assert repo.get_api_key(profile.id) == "test-key"
-        assert repo.get_headers(profile.id) == {"X-Api-Key": "secret-header"}
+        assert not hasattr(loaded, "headers")
+        credentials = repo.get_credentials(profile.id)
+        assert credentials.api_key == "test-key"
+        assert credentials.headers == {"X-Api-Key": "secret-header"}
 
         profile_raw = repo.profiles_file.read_text(encoding="utf-8")
         secrets_raw = repo.secrets_file.read_text(encoding="utf-8")
