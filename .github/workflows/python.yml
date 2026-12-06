@@ -29,3 +29,4 @@ jobs:
         working-directory: python/src
         run: |
           python config_store_check.py
+          python provider_contract_check.py
