@@ -122,4 +122,4 @@ cd python && python -m unittest discover -s tests -v
 
 ## 开发规则
 
-按 PRD.md 中的阶段顺序和依赖推进。当前为 PRD-02.1 契约开发；Registry、Adapter、Factory、目录和能力解析在后续切片实现。正式开发只进入 `main`；不要求创建 GitHub PR。
+按 PRD.md 中的阶段顺序和依赖推进。当前为 PRD-02.1 契约开发；Registry、Adapter、Factory、目录和能力解析在后续切片实现。正式开发只进入 `main`；按照需求更新 GitHub PRD。
