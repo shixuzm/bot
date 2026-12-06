@@ -2,14 +2,15 @@
 
 ## 项目文档
 
+- [根目录使用说明](../README.md) — 环境初始化、本地配置、自检命令、测试入口与当前实现边界
 - [项目总计划书（PRD）](PRD.md) — 产品愿景、范围、功能/非功能需求、项目级验收与发布策略
 - [PRD-00 产品基础设定与架构边界](PRD-00.md) — 长期产品边界、架构和技术决策
 - [PRD-01 Python 项目骨架交付记录](PRD-01.md) — PRD-01 实际交付与验证记录
-- [PRD-02 Provider 与凭据存储计划](PRD-02.md) — Provider 接入、本地凭据存储切片与验收标准
+- [PRD-02 Provider 接入与本地凭据存储](PRD-02.md) — Provider 接入、本地凭据存储切片与验收标准
 
 ## 文档分工
 
-PRD.md 是项目总需求、阶段索引和依赖路线；PRD-00.md 记录长期架构约束；PRD-01.md 记录已完成的骨架交付事实；PRD-02.md 规划 Provider 接入与本地凭据存储实现。
+根目录 `README.md` 是首次运行和自检入口；PRD.md 是项目总需求、阶段索引和依赖路线；PRD-00.md 记录长期架构约束；PRD-01.md 记录已完成的骨架交付事实；PRD-02.md 规划 Provider 接入与本地凭据存储实现。
 
 ## 当前仓库目录结构
 
@@ -17,6 +18,7 @@ PRD.md 是项目总需求、阶段索引和依赖路线；PRD-00.md 记录长期
 
 ```text
 bot/
+├── README.md                          # 根目录快速使用说明：环境、配置、自检与边界
 ├── .github/
 │   └── workflows/
 │       └── python.yml                 # Python 自动化测试与边界检查
@@ -26,7 +28,7 @@ bot/
 │   ├── PRD.md                         # 项目总计划书与阶段索引
 │   ├── PRD-00.md                      # 产品基础设定与架构边界
 │   ├── PRD-01.md                      # Python 项目骨架交付记录
-│   ├── PRD-02.md                      # Provider 接入层实施计划
+│   ├── PRD-02.md                      # Provider 接入与本地凭据存储实施计划
 │   ├── README.md                      # 文档入口、当前目录结构和自检说明
 │   └── local-ai-bot-ui-mockup.html    # 桌面应用界面参考稿（非正式应用实现）
 └── python/
