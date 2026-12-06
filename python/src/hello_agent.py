@@ -1,5 +1,5 @@
 """临时客户端自检骨架：校验空 Key 兜底；PRD-02 将改为 Profile → pydantic-ai Model 工厂，不沿用裸 OpenAI client。"""
-from config import settings
+from bot.core.config import settings
 
 
 def build_openai_client():
