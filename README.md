@@ -9,6 +9,7 @@
 - [PRD-01 Python 骨架交付记录](docs/PRD-01.md)
 - [PRD-02 Provider 接入与本地凭据存储](docs/PRD-02.md)
 - [开发结构与自检说明](docs/README.md)
+- [界面参考原型](local-ai-bot-ui-mockup.html) — 本地 AI Bot 界面设计参考
 
 ## 环境要求
 
