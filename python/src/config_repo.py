@@ -92,7 +92,10 @@ class ConfigRepository:
         token = record.get("headers", "")
         if not token:
             return {}
-        return json.loads(self.secure_store.decrypt_secret(token))
+        try:
+            return json.loads(self.secure_store.decrypt_secret(token))
+        except json.JSONDecodeError as exc:
+            raise ValueError("已保存的请求头 JSON 损坏") from exc
 
     def _attach_headers(self, profile: ProviderProfile) -> ProviderProfile:
         profile.headers = self.get_headers(profile.id)
@@ -130,7 +133,10 @@ class ConfigRepository:
     def _read_json(self, path: Path, default):
         if not path.exists():
             return default
-        return json.loads(path.read_text(encoding="utf-8"))
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"本地配置文件损坏: {path.name}") from exc
 
     def _write_json(self, path: Path, data) -> None:
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)

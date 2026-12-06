@@ -36,5 +36,5 @@ class SecureStore:
         fernet = Fernet(self.load_or_create_key())
         try:
             return fernet.decrypt(token.encode("ascii")).decode("utf-8")
-        except InvalidToken as exc:
+        except (InvalidToken, UnicodeEncodeError, UnicodeDecodeError) as exc:
             raise ValueError("本地密钥无法解开已保存的本地秘密") from exc
