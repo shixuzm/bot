@@ -104,8 +104,10 @@ class ConfigRepository:
                     if headers_json is not None:
                         self.credential_backend.set_secret(profile.id, "headers", headers_json)
                     self._commit_documents(new_metadata, secrets)
-                except Exception:
-                    self._restore_external_secrets(profile.id, previous)
+                except Exception as exc:
+                    rollback_failures = self._restore_external_secrets(profile.id, previous)
+                    if rollback_failures:
+                        raise RuntimeError("外部凭据写入失败，且回滚不完整；请检查凭据后端状态") from exc
                     raise
         return profile
 
@@ -131,8 +133,10 @@ class ConfigRepository:
                     self.credential_backend.delete_secret(profile_id, "api_key")
                     self.credential_backend.delete_secret(profile_id, "headers")
                     self._commit_documents(new_metadata, secrets)
-                except Exception:
-                    self._restore_external_secrets(profile_id, previous)
+                except Exception as exc:
+                    rollback_failures = self._restore_external_secrets(profile_id, previous)
+                    if rollback_failures:
+                        raise RuntimeError("删除 Profile 失败，且外部凭据回滚不完整；请检查凭据后端状态") from exc
                     raise
 
     def get_credentials(self, profile_id) -> ProviderCredentials:
@@ -158,7 +162,8 @@ class ConfigRepository:
 
     def _restore_external_secrets(self, profile_id, previous):
         # 回滚时必须区分恢复旧值与删除新建值；空值通过 delete_secret 清理。
-        # 原始写入异常仍由调用方传播，回滚失败不能改变该异常。
+        # 回滚失败必须反馈给调用方，不能静默留下部分凭据。
+        failures = []
         for key, value in previous.items():
             try:
                 if value:
@@ -166,7 +171,8 @@ class ConfigRepository:
                 else:
                     self.credential_backend.delete_secret(profile_id, key)
             except Exception:
-                pass
+                failures.append(key)
+        return failures
 
     def _read_headers(self, profile_id):
         raw = self.credential_backend.get_secret(profile_id, "headers")
