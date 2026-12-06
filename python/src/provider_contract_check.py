@@ -54,6 +54,8 @@ def check_contracts() -> None:
     )
     assert profile.base_url == "https://example.com"
     assert profile.default_model_id == "model-a"
+    assert not hasattr(profile, "headers")
+    assert "headers" not in profile.model_dump(mode="json")
 
     with suppress(ValueError):
         ProviderProfile(
@@ -81,6 +83,13 @@ def check_credential_boundary() -> None:
     shown = repr(credentials)
     assert "secret-key" not in shown
     assert "secret-header" not in shown
+    profile = ProviderProfile(
+        name="safe-profile",
+        protocol=ProviderProtocol.OPENAI_CHAT,
+        base_url="https://example.com",
+    )
+    assert "secret-key" not in repr(profile)
+    assert "secret-header" not in repr(profile)
 
 
 def check_default_compat() -> None:
