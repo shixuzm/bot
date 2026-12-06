@@ -8,14 +8,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from config_repo import ConfigRepository
 from models import ModelMeta, ProviderProfile, ProviderProtocol
+from providers.credentials import ProviderCredentials
 
 
-def profile(name="Provider", headers=None):
+def profile(name="Provider"):
     return ProviderProfile(
         name=name,
         protocol=ProviderProtocol.OPENAI_CHAT,
         base_url="https://example.test/v1",
-        headers=headers or {},
     )
 
 
@@ -29,27 +29,47 @@ class ConfigRepositoryTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_round_trip_and_secret_not_plaintext(self):
-        item = profile(headers={"X-Test": "header-secret"})
-        self.repo.save_profile(item, api_key="api-secret")
-        self.assertEqual(self.repo.get_profile(item.id).headers, {"X-Test": "header-secret"})
-        self.assertEqual(self.repo.get_api_key(item.id), "api-secret")
+        item = profile()
+        credentials = ProviderCredentials(
+            api_key="api-secret",
+            headers={"X-Test": "header-secret"},
+        )
+        self.repo.save_profile(item, credentials=credentials)
+        stored_profile = self.repo.get_profile(item.id)
+        self.assertFalse(hasattr(stored_profile, "headers"))
+        self.assertNotIn("header-secret", repr(stored_profile))
+        self.assertNotIn("header-secret", str(stored_profile.model_dump(mode="json")))
+        loaded_credentials = self.repo.get_credentials(item.id)
+        self.assertEqual(loaded_credentials.api_key, "api-secret")
+        self.assertEqual(loaded_credentials.headers, {"X-Test": "header-secret"})
+        self.assertNotIn("api-secret", repr(loaded_credentials))
+        self.assertNotIn("header-secret", repr(loaded_credentials))
+        self.assertNotIn("api_key", loaded_credentials.model_dump(mode="json"))
+        self.assertNotIn("headers", loaded_credentials.model_dump(mode="json"))
         self.assertNotIn("api-secret", self.repo.profiles_file.read_text())
         self.assertNotIn("api-secret", self.repo.secrets_file.read_text())
         self.assertNotIn("header-secret", self.repo.secrets_file.read_text())
 
     def test_corrupt_secret_is_isolated_and_profile_can_be_deleted(self):
-        first = profile("first", {"X-Test": "first-secret"})
-        second = profile("second", {"X-Test": "second-secret"})
-        self.repo.save_profile(first, api_key="first-key")
-        self.repo.save_profile(second, api_key="second-key")
+        first = profile("first")
+        second = profile("second")
+        self.repo.save_profile(first, credentials=ProviderCredentials(
+            api_key="first-key", headers={"X-Test": "first-secret"}
+        ))
+        self.repo.save_profile(second, credentials=ProviderCredentials(
+            api_key="second-key", headers={"X-Test": "second-secret"}
+        ))
         secrets = json.loads(self.repo.secrets_file.read_text())
         secrets[first.id]["headers"] = "not-a-fernet-token"
         self.repo._write_json(self.repo.secrets_file, secrets)
 
         listed = self.repo.list_profiles()
         by_id = {item.id: item for item in listed}
-        self.assertEqual(by_id[first.id].headers, {})
-        self.assertEqual(by_id[second.id].headers, {"X-Test": "second-secret"})
+        self.assertFalse(hasattr(by_id[first.id], "headers"))
+        self.assertFalse(hasattr(by_id[second.id], "headers"))
+        with self.assertRaises(ValueError):
+            self.repo.get_credentials(first.id)
+        self.assertEqual(self.repo.get_credentials(second.id).headers, {"X-Test": "second-secret"})
         self.repo.delete_profile(first.id)
         self.assertIsNone(self.repo.get_profile(first.id))
         self.assertIsNotNone(self.repo.get_profile(second.id))
@@ -96,7 +116,7 @@ class ConfigRepositoryTests(unittest.TestCase):
 
     def test_encryption_key_is_private_and_corruption_is_reported(self):
         item = profile()
-        self.repo.save_profile(item, api_key="secret")
+        self.repo.save_profile(item, credentials=ProviderCredentials(api_key="secret"))
         key = self.repo.secure_store.key_file
         self.assertTrue(key.exists())
         if sys.platform != "win32":
@@ -129,10 +149,13 @@ class ConfigRepositoryTests(unittest.TestCase):
             cache_path=root / "external-cache",
             credential_backend=backend,
         )
-        item = profile("external", {"X-External": "header"})
-        repo.save_profile(item, api_key="external-key")
-        self.assertEqual(repo.get_api_key(item.id), "external-key")
-        self.assertEqual(repo.get_profile(item.id).headers, {"X-External": "header"})
+        item = profile("external")
+        repo.save_profile(item, credentials=ProviderCredentials(
+            api_key="external-key", headers={"X-External": "header"}
+        ))
+        self.assertEqual(repo.get_credentials(item.id).api_key, "external-key")
+        self.assertEqual(repo.get_credentials(item.id).headers, {"X-External": "header"})
+        self.assertFalse(hasattr(repo.get_profile(item.id), "headers"))
         repo.delete_profile(item.id)
         self.assertEqual(repo.get_api_key(item.id), "")
         self.assertIsNone(repo.get_profile(item.id))
