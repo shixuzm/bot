@@ -9,6 +9,7 @@ from pathlib import Path
 import portalocker
 
 from models import ProviderProfile, utc_now
+from providers.credentials import ProviderCredentials
 from paths import cache_dir as default_cache_dir
 from paths import config_dir as default_config_dir
 from paths import profiles_file, remote_cache_dir, secrets_file
@@ -41,13 +42,7 @@ class ConfigRepository:
                 raise ValueError("Profile 元数据根节点必须是数组")
             profiles = []
             for item in metadata:
-                profile = ProviderProfile(**item)
-                try:
-                    profile.headers = self._read_headers(profile.id)
-                except (ValueError, TypeError):
-                    # 单条秘密损坏只影响该 Profile；其他 Profile 仍可读取和管理。
-                    profile.headers = {}
-                profiles.append(profile)
+                profiles.append(ProviderProfile(**item))
             return profiles
 
     def get_profile(self, profile_id):
@@ -55,15 +50,11 @@ class ConfigRepository:
             self._recover_transaction()
             for item in self._read_json(self.profiles_file, []):
                 if item.get("id") == profile_id:
-                    profile = ProviderProfile(**item)
-                    try:
-                        profile.headers = self._read_headers(profile_id)
-                    except (ValueError, TypeError):
-                        profile.headers = {}
-                    return profile
+                    return ProviderProfile(**item)
             return None
 
-    def save_profile(self, profile, api_key=None):
+    def save_profile(self, profile, api_key=None, credentials: ProviderCredentials | None = None):
+        """保存 Profile 元数据；凭据必须通过独立参数传入，不挂载到 Profile 对象。"""
         self._ensure_config_dir()
         with self._locked():
             self._recover_transaction()
@@ -78,21 +69,25 @@ class ConfigRepository:
             profile.updated_at = utc_now()
             new_metadata = [item for item in metadata if item.get("id") != profile.id]
             serialized = profile.model_dump(mode="json", exclude_none=True)
-            serialized.pop("headers", None)
             new_metadata.append(serialized)
 
-            headers_json = json.dumps(profile.headers, ensure_ascii=False, sort_keys=True)
+            headers_json = (
+                json.dumps(credentials.headers, ensure_ascii=False, sort_keys=True)
+                if credentials is not None else None
+            )
+            api_key_value = credentials.api_key if credentials is not None else api_key
             if self._uses_file_backend():
                 record = secrets.get(profile.id, {})
                 if not isinstance(record, dict):
                     raise ValueError(f"Profile 凭据记录结构损坏: {profile.id}")
                 record = dict(record)
-                if api_key is not None:
-                    if api_key == "":
-                        record.pop("api_key", None)
+                if api_key_value is not None:
+                    if api_key_value:
+                        record["api_key"] = self.secure_store.encrypt_secret(api_key_value)
                     else:
-                        record["api_key"] = self.secure_store.encrypt_secret(api_key)
-                record["headers"] = self.secure_store.encrypt_secret(headers_json)
+                        record.pop("api_key", None)
+                if headers_json is not None:
+                    record["headers"] = self.secure_store.encrypt_secret(headers_json)
                 secrets[profile.id] = record
                 self._commit_documents(new_metadata, secrets)
             else:
@@ -101,9 +96,13 @@ class ConfigRepository:
                     "headers": self.credential_backend.get_secret(profile.id, "headers"),
                 }
                 try:
-                    if api_key is not None:
-                        self.credential_backend.set_secret(profile.id, "api_key", api_key)
-                    self.credential_backend.set_secret(profile.id, "headers", headers_json)
+                    if api_key_value is not None:
+                        if api_key_value:
+                            self.credential_backend.set_secret(profile.id, "api_key", api_key_value)
+                        else:
+                            self.credential_backend.delete_secret(profile.id, "api_key")
+                    if headers_json is not None:
+                        self.credential_backend.set_secret(profile.id, "headers", headers_json)
                     self._commit_documents(new_metadata, secrets)
                 except Exception:
                     self._restore_external_secrets(profile.id, previous)
@@ -136,15 +135,21 @@ class ConfigRepository:
                     self._restore_external_secrets(profile_id, previous)
                     raise
 
-    def get_api_key(self, profile_id):
+    def get_credentials(self, profile_id) -> ProviderCredentials:
+        """显式读取运行时凭据；解密失败会向调用方报告，不伪装成空凭据。"""
         with self._locked():
             self._recover_transaction()
-            return self.credential_backend.get_secret(profile_id, "api_key")
+            api_key = self.credential_backend.get_secret(profile_id, "api_key")
+            headers = self._read_headers(profile_id)
+            return ProviderCredentials(api_key=api_key or "", headers=headers)
+
+    def get_api_key(self, profile_id):
+        """兼容旧调用方；新代码应使用 get_credentials。"""
+        return self.get_credentials(profile_id).api_key
 
     def get_headers(self, profile_id):
-        with self._locked():
-            self._recover_transaction()
-            return self._read_headers(profile_id)
+        """兼容旧调用方；新代码应使用 get_credentials。"""
+        return self.get_credentials(profile_id).headers
 
 
     def _uses_file_backend(self):
