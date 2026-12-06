@@ -11,11 +11,74 @@
 
 PRD.md 是项目总需求、阶段索引和依赖路线；PRD-00.md 记录长期架构约束；PRD-01.md 记录已完成的骨架交付事实；PRD-02.md 规划 Provider 接入实现。
 
-## 目录
+## 当前仓库目录结构
 
-- `python/` — Python Agent 内核、依赖清单和源码
-- `python/src/providers/` — PRD-02.1 内部契约包；不含网络传输、Registry、Factory 或厂商 SDK
-- `.env.example` — 高级用户命令行兜底模板；真实 `.env` 不提交版本库
+以下结构根据当前 `main` 分支实际文件整理。它描述的是**已经存在的目录和文件**，不是未来规划；尚未实现的 Registry、Factory、Adapter、模型目录等不会提前列入当前结构。
+
+```text
+bot/
+├── .github/
+│   └── workflows/
+│       └── python.yml                 # Python 自动化测试与边界检查
+├── .env.example                       # 本地开发环境变量示例（不含真实凭据）
+├── .gitignore                         # 忽略本地密钥、环境文件、缓存和构建产物
+├── docs/
+│   ├── PRD.md                         # 项目总计划书与阶段索引
+│   ├── PRD-00.md                      # 产品基础设定与架构边界
+│   ├── PRD-01.md                      # Python 项目骨架交付记录
+│   ├── PRD-02.md                      # Provider 接入层实施计划
+│   ├── README.md                      # 文档入口、当前目录结构和自检说明
+│   └── local-ai-bot-ui-mockup.html    # 桌面应用界面参考稿（非正式应用实现）
+└── python/
+    ├── requirements-lock.txt          # 锁定的运行依赖
+    ├── requirements-dev.txt           # 开发与测试依赖
+    ├── src/
+    │   ├── agent_mcp_check.py         # Agent 与 MCP 工具链路自检
+    │   ├── config.py                  # 早期环境变量配置读取
+    │   ├── config_repo.py             # Provider Profile 与凭据仓库
+    │   ├── config_store_check.py      # 本地配置/加密存储边界自检
+    │   ├── credential_backend.py      # 凭据后端抽象与加密文件实现
+    │   ├── hello_agent.py             # Agent 最小运行自检入口
+    │   ├── mcp_server_demo.py         # FastMCP 示例服务
+    │   ├── models.py                  # Provider Profile、模型元数据和能力模型
+    │   ├── paths.py                   # 跨平台配置与缓存路径
+    │   ├── provider_contract_check.py # Provider 契约边界自检
+    │   ├── secure_store.py            # Fernet 本机加密存储
+    │   └── providers/
+    │       ├── __init__.py            # Provider 契约包入口
+    │       ├── base.py                # ModelClient / ProviderAdapter 协议
+    │       ├── compat.py              # 默认 OpenAI Chat 兼容数据归一化
+    │       ├── contracts.py           # 请求、响应、流事件与生命周期契约
+    │       ├── credentials.py         # 与 Profile 分离的运行时凭据模型
+    │       └── errors.py              # Provider 内部统一异常类型
+    └── tests/
+        ├── test_config_repo.py        # Profile、凭据仓库与回滚测试
+        └── test_provider_contracts.py # Provider 请求和流事件契约测试
+```
+
+### 目录职责
+
+| 路径 | 职责 |
+| --- | --- |
+| `.github/workflows/` | CI 工作流；当前运行单元测试和存储/Provider 边界检查 |
+| `docs/` | 产品需求、阶段计划、交付记录和界面参考资料 |
+| `python/src/` | Python Agent 内核及基础配置、存储和 Provider 契约源码 |
+| `python/src/providers/` | Provider 统一接口、请求/响应契约、凭据类型和错误模型 |
+| `python/tests/` | 自动化单元测试 |
+| `python/requirements-lock.txt` | 运行依赖版本锁定 |
+| `python/requirements-dev.txt` | 开发与测试工具依赖 |
+
+### 当前 Provider 实现边界
+
+当前 `python/src/providers/` 只包含 PRD-02.1 的内部契约与兼容数据归一化。以下能力**尚未实现**，因此不属于当前目录结构：
+
+- Provider Registry 与 Adapter 注册发现。
+- OpenAI Chat HTTP/SSE 网络 Adapter。
+- Provider Factory。
+- 模型目录获取、缓存与规范化。
+- 能力解析与用户覆盖管理。
+
+后续实现时，按 PRD-02 的阶段计划增量创建对应目录和文件，并在代码实际落地后同步更新本目录树；不要仅因计划中出现目录就将其描述为已存在。
 
 ## 自检入口
 
@@ -41,6 +104,12 @@ Provider 契约自检：
 
 ```bash
 cd python && .venv/bin/python src/provider_contract_check.py
+```
+
+单元测试：
+
+```bash
+cd python && python -m pytest
 ```
 
 ## 当前技术基线与状态
