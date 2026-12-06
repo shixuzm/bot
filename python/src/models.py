@@ -61,8 +61,6 @@ class ProviderProfile(BaseModel):
     name: str = Field(min_length=1)
     protocol: ProviderProtocol
     base_url: str = Field(min_length=1)
-    # 过渡内存字段：不落 Profile 元数据；运行时凭据由 ProviderCredentials 承载。
-    headers: dict[str, str] = Field(default_factory=dict)
     models: list[ModelMeta] = Field(default_factory=list)
     default_model_id: str | None = None
     enabled: bool = True
@@ -90,19 +88,6 @@ class ProviderProfile(BaseModel):
         if parsed.query or parsed.fragment:
             raise ValueError("Base URL 不允许包含 query 或 fragment")
         return value
-
-    @field_validator("headers")
-    @classmethod
-    def validate_headers(cls, values: dict[str, str]) -> dict[str, str]:
-        normalized: dict[str, str] = {}
-        for key, value in values.items():
-            name = key.strip()
-            if not name or any(ch in name for ch in "\r\n:"):
-                raise ValueError("请求头名称无效")
-            if not isinstance(value, str) or any(ch in value for ch in "\r\n"):
-                raise ValueError(f"请求头值无效: {name}")
-            normalized[name] = value
-        return normalized
 
     @field_validator("default_model_id")
     @classmethod
