@@ -1,0 +1,275 @@
+# PRD-02：Provider 注册表与协议抽象实施计划
+
+> **状态：** PR-02.1 本地契约开发中；Registry、Adapter、Factory、模型目录和能力解析尚未实现、测试或验收。  
+> **前置基线：** PRD-01 已完成。  
+> **相关独立阶段：** PRD-02b 本地加密配置与凭据存储，实验性实现存在但尚待独立验收。  
+> **产品需求：** [项目总 PRD](PRD.md)。  
+> **架构决策：** [PRD-00](PRD-00.md)。
+
+PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正式开发按项目规则直接进入 `main`。
+
+## 1. 目标与成功结果
+
+建立厂商中立、可扩展、可测试的 Provider 接入层。Agent 通过统一内部模型接口调用服务，不直接处理厂商协议、SDK 类型或凭据明文。
+
+PRD-02 完成后应具备：
+
+- 可按 Profile 选择协议并创建统一模型客户端。
+- 可通过 Registry 注册和查找协议 Adapter。
+- 首期可调用 OpenAI Chat Completions 兼容服务，支持普通请求和流式响应。
+- 支持自定义 Base URL、模型 ID、API Key、请求 Header 和超时。
+- 可选获取模型目录；目录不可用时仍可手动配置模型。
+- 统一模型元数据和能力状态，并保留字段来源。
+- 有独立 Mock 服务端契约测试、错误测试和 CI。
+
+## 2. 外部接口兼容性原则
+
+核心原则：
+
+**内部接口统一，外部接口优先采用兼容性强的开放协议；厂商专有协议通过独立 Adapter 接入。**
+
+| 领域 | 首选方案 | 实施约束 |
+| --- | --- | --- |
+| 传输 | HTTP/HTTPS | 不绑定单一云厂商 |
+| 数据格式 | JSON | 内部映射到自有类型 |
+| 流式传输 | SSE（协议适用时） | 解析逻辑隔离在 Adapter |
+| 认证 | Bearer Token | 允许额外自定义 Header |
+| 首期模型调用 | OpenAI Chat Completions 兼容接口 | 不假定所有兼容服务行为完全一致 |
+| 模型目录 | `/v1/models` 等兼容端点 | 可选；不是调用模型的前置条件 |
+| 扩展 | Adapter + Registry | 新协议不得侵入 Agent 核心 |
+
+### 2.1 兼容性边界
+
+“OpenAI 兼容”只说明请求/响应具有一定格式兼容性，不代表工具调用、图片输入、推理参数、流式事件和错误格式完全一致。
+
+- 通过能力声明和契约测试识别实际支持范围。
+- 不支持的参数必须按明确策略拒绝或安全省略，不能伪造成功。
+- 未知能力保持 UNKNOWN，不根据模型名称猜测。
+- Provider 核心不强制依赖任何一家厂商 SDK。
+- 若使用厂商 SDK，必须封装在独立 Adapter 内。
+- 服务商 API 变更应尽可能限制在对应 Adapter。
+
+## 3. 领域对象与职责
+
+| 组件 | 职责 | 不负责 |
+| --- | --- | --- |
+| ProviderProfile | 服务入口、协议、Base URL、默认模型、请求设置和凭据引用 | 保存明文密钥 |
+| Protocol | 外部协议标识 | 表示厂商身份 |
+| Adapter | 请求构造、响应解析、流式处理和错误映射 | 任务调度 |
+| ProviderRegistry | Adapter 注册、查询和协议发现 | 管理 Profile 持久化 |
+| ProviderFactory | 根据 Profile、Registry 和凭据创建统一客户端 | 额度、Worker、UI |
+| ModelCatalog | 获取、规范化模型目录 | 推测模型能力 |
+| ModelMetadata | 内部统一模型描述 | 绑定某一家 SDK 类型 |
+| CapabilityResolver | 合并能力来源和用户覆盖 | 将 UNKNOWN 自动转成支持 |
+| Agent Model Interface | 对 Agent 暴露统一调用方法 | 读取凭据或判断外部协议 |
+
+凭据通过独立 CredentialBackend/Secret Provider 抽象读取。PRD-02 不应把密钥明文放进普通 Profile 序列化、模型元数据、日志或异常文本。
+
+## 4. 统一接口设计要求（PRD-02.1）
+
+交付：
+
+- Provider Profile、默认模型和协议标识的边界定义。
+- 运行时 `ProviderCredentials` 凭据契约；Profile 元数据不承载明文秘密。
+- Adapter 抽象接口。
+- 内部统一模型调用接口。
+- 普通响应与流式响应的统一契约。
+- 默认 OpenAI Chat 请求、响应和流式事件归一化；不接入其他协议出站翻译。
+- Model Metadata、Capability 状态和来源模型。
+- 统一异常类型、类型标注和接口文档。
+- 与现有 PRD-01 临时配置及 PRD-02b 凭据接口的兼容性映射。
+
+建议错误分类：
+
+- ProviderNotFoundError
+- UnsupportedProtocolError
+- InvalidConfigurationError
+- MissingCredentialError
+- AuthenticationError
+- ProviderConnectionError
+- RequestTimeoutError
+- ModelNotFoundError
+- ModelCatalogError
+- ProviderResponseError
+- StreamInterruptedError
+
+验收：
+
+- Profile、Protocol、Adapter、Registry、Factory 职责分离。
+- 核心接口具备完整类型标注和文档。
+- 无循环依赖。
+- 内部接口不暴露厂商 SDK 类型。
+- 敏感字段不会被普通模型序列化、`repr` 或日志意外输出。
+- 默认模型 ID 必须对应 Profile 已配置模型；非法值在构造阶段拒绝。
+- 默认兼容层接受 OpenAI 风格 `model` 别名；非默认协议返回 `UnsupportedProtocolError`。
+- 普通响应和流式响应都有明确结束、错误和取消语义。
+
+### 4.1 当前内部请求与流事件约束（PR-02.1）
+
+- `ModelRequest.model_id` 去除首尾空格后不能为空；`messages` 至少包含一条消息。
+- 当前消息角色限定为 `system`、`user`、`assistant`、`tool`；消息内容当前仅为字符串。
+- `temperature` 可省略，显式的 `0` 必须保留；取值范围为 0 至 2（含边界）。
+- `max_tokens` 可省略；显式值必须为严格正整数，不接受布尔值。
+- 流事件顺序为 `start -> (text_delta | usage)* -> (end | error)`；必须且只能有一个起始事件和一个终态事件。
+- `usage` 事件必须携带用量；`error` 事件必须携带稳定错误码。终态之后禁止继续发送事件。
+- 调用方取消使用 Python `asyncio.CancelledError` 传播，不伪装成服务端 `end` 或 `error`；未来 Adapter 必须在清理路径关闭底层响应流。
+- 工具调用结构和多模态 content parts 暂不实现。后续应以可选结构化字段扩展消息契约，保持现有字符串 content 的兼容性；不得把厂商 SDK 对象直接放入内部契约。
+
+- PR-02.1 不解析多模态消息部件、工具调用结构或其他协议专有事件。
+- 明确 PRD-02b CredentialBackend 如何接入，不将存储实现耦合到 Adapter。
+
+## 5. 实施切片与验收
+
+### PRD-02.1：统一接口定义
+
+先完成现有代码兼容性审查和接口契约设计，再进入实现。必须说明临时 `config.py`、当前 Profile/ModelMeta、CredentialBackend 与目标接口的映射及迁移边界。PR-02.1 只落地内部契约、运行时凭据模型、默认模型校验和默认 OpenAI Chat 归一化；不含 HTTP Client、Registry、Factory、模型目录或未实现协议 Adapter。
+
+### PRD-02.2：Provider Registry
+
+交付：Adapter 注册、查询、协议发现、重复注册策略和未知协议处理。
+
+验收：Mock Adapter 可注册和检索；重复注册行为确定且有测试；未知协议返回明确异常；Registry 不依赖具体 Provider 名称。
+
+### PRD-02.3：OpenAI Chat 兼容 Adapter
+
+首期唯一正式实现协议。
+
+交付：普通文本请求、流式响应、自定义 Base URL、API Key、自定义 Header、模型 ID、超时和错误映射。
+
+验收：
+
+- 请求构造、响应解析和流式事件有单元及契约测试。
+- 流结束、服务端错误和流中断可识别。
+- 服务端错误不得被误报为成功。
+- API Key 不进入日志、异常文本或测试快照。
+- 使用独立 Mock 服务端验证兼容行为。
+
+OpenAI Responses、Anthropic Messages、Gemini Native 在本阶段只保留扩展点或协议标识；没有独立实现和测试前不得标记为可用。
+
+### PRD-02.4：Provider Factory
+
+交付：读取 Profile、校验配置、从 Registry 选择 Adapter、安全获取凭据并创建统一客户端。
+
+验收：有效 Profile 可创建客户端；Agent 不自行判断协议或读取 API Key；缺失凭据、无效配置和不支持协议均返回明确错误；Factory 不承担额度或故障转移。
+
+### PRD-02.5：模型目录与元数据规范化
+
+建议字段：
+
+| 字段 | 说明 |
+| --- | --- |
+| provider_id | Provider Profile 标识 |
+| model_id | 服务端原始模型 ID |
+| display_name | 展示名称，可为空 |
+| context_window | 上下文长度，可为空 |
+| max_output_tokens | 最大输出长度，可为空 |
+| tool_use | 工具调用能力状态 |
+| image_in | 图片输入能力状态 |
+| reasoning | 推理能力状态 |
+| reasoning_levels | 已知推理等级 |
+| field_sources | 各字段的数据来源 |
+| fetched_at | 获取时间 |
+
+验收：
+
+- 以 Provider Profile + model_id 唯一定位模型。
+- 保留服务端原始模型 ID。
+- 缺失字段不编造，未知能力为 UNKNOWN。
+- 模型目录失败不阻断已配置模型调用。
+- 保留最近一次成功目录数据，刷新失败标注陈旧状态。
+- `/v1/models` 不可用时允许手动指定模型。
+
+### PRD-02.6：能力解析与用户覆盖
+
+来源优先级：
+
+1. 用户手动覆盖。
+2. Provider 官方元数据或明确可信的服务端能力声明。
+3. 远程模型目录。
+4. UNKNOWN。
+
+验收：每个字段独立记录来源和时间；目录刷新不覆盖用户值；删除覆盖后可回退；未知值不自动提升为支持；优先级和冲突处理有自动化测试。
+
+### PRD-02.7：自动化测试、文档与最终审查
+
+交付：Registry、Adapter、Factory、Catalog、Capability 测试；Mock HTTP 服务；流式测试；CI；Provider 配置与扩展文档。
+
+验收：
+
+- 核心测试无需真实 API Key 或真实模型服务。
+- 至少两个独立 Mock 服务端实现验证同一 OpenAI Chat 兼容客户端，覆盖不同 Base URL、Header 和行为差异。
+- 覆盖认证失败、超时、连接失败、服务端错误、畸形响应和流中断。
+- 所有核心测试实际运行通过，不通过跳过失败测试制造绿色结果。
+- CI 成功，文档与实现一致。
+- 最终审查不存在未解决的阻断级问题。
+
+## 6. 目标目录结构（非强制迁移清单）
+
+以下仅为目标结构示意。实施前必须审查当前源码，避免重复造轮子或不必要迁移：
+
+```text
+python/
+├── src/
+│   ├── providers/
+│   │   ├── protocols.py
+│   │   ├── registry.py
+│   │   ├── factory.py
+│   │   ├── errors.py
+│   │   ├── adapters/
+│   │   │   ├── base.py
+│   │   │   └── openai_chat.py
+│   │   └── catalog/
+│   │       ├── base.py
+│   │       ├── models.py
+│   │       └── capabilities.py
+└── tests/
+    └── providers/
+        ├── test_registry.py
+        ├── test_factory.py
+        ├── test_openai_chat.py
+        ├── test_catalog.py
+        └── test_capabilities.py
+```
+
+## 7. PRD-02 总体验收清单
+
+- [ ] Provider、Protocol、Adapter 职责清晰。
+- [ ] 内部模型接口不暴露厂商 SDK 类型。
+- [ ] Registry 注册、查询、重复检测和异常处理通过测试。
+- [ ] OpenAI Chat 兼容 Adapter 完成普通与流式请求。
+- [ ] 自定义 Base URL、Header、凭据和超时可用。
+- [ ] 至少两个独立 Mock 服务端验证兼容接入。
+- [ ] Factory 能根据 Profile 创建统一客户端。
+- [ ] Agent 不直接管理协议和凭据。
+- [ ] 模型目录规范化，允许手动模型 ID。
+- [ ] 目录失败不阻断已配置模型调用。
+- [ ] 能力状态、字段来源和用户覆盖正确。
+- [ ] 日志、异常和序列化不会泄露凭据。
+- [ ] 核心测试无需真实 API Key。
+- [ ] CI 测试与基础代码检查通过。
+- [ ] 文档与实现一致。
+- [ ] 最终审查无阻断级问题。
+
+**全部满足且审查通过后，PRD-02 才能标记为正式完成。**
+
+## 8. 明确不在 PRD-02 范围
+
+- PRD-02b 本地加密配置存储的正式验收。
+- OpenAI Responses、Anthropic Messages、Gemini Native 的完整 Adapter。
+- 自动故障转移、负载均衡、限流、熔断和 Key 池。
+- 额度、计费和成本管理。
+- TaskPackage、人工审查、Worker、群聊、结果汇聚、桌面 UI 和远程 Worker。
+
+## 9. 开源参考与许可证规则
+
+每个开发切片开始前，根据实际问题调研 GitHub/Gitee 项目及官方协议文档。至少核查仓库存在性、维护状态、许可证、关键源码、测试和依赖引入成本。参考架构不等于复制代码；复制代码或引入依赖前必须重新审计许可证和义务。
+
+## 10. 执行规则
+
+1. `main` 是唯一长期分支，正式开发直接提交 `main`；不要求创建 GitHub PR。
+2. 只有确有隔离测试需求时才创建临时分支；测试后先保存报告并检查有效修改，再清理，最终确认远程仅剩 `main`。
+3. 严格按 PRD-02.1 至 PRD-02.7 顺序推进，不跳阶段。
+4. 每个切片开始前审查现有源码、PRD-02b 接口和相关开源实现。
+5. 每个切片先定义目标、影响面、测试和验收标准，再修改代码。
+6. 未实际运行的测试不得标记通过。
+7. 不把 PRD-02b 实验性代码视为已验收，也不将 PRD-02 计划整理视为 PRD-02 实现完成。
