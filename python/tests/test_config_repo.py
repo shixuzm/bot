@@ -89,6 +89,38 @@ class ConfigRepositoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.repo.get_api_key(item.id)
 
+    def test_injected_credential_backend_supports_write_and_delete(self):
+        class MemoryBackend:
+            def __init__(self):
+                self.values = {}
+
+            def get_secret(self, namespace, key):
+                return self.values.get((namespace, key), "")
+
+            def set_secret(self, namespace, key, value):
+                if value:
+                    self.values[(namespace, key)] = value
+                else:
+                    self.values.pop((namespace, key), None)
+
+            def delete_secret(self, namespace, key):
+                self.values.pop((namespace, key), None)
+
+        backend = MemoryBackend()
+        root = Path(self.temp.name)
+        repo = ConfigRepository(
+            config_path=root / "external-config",
+            cache_path=root / "external-cache",
+            credential_backend=backend,
+        )
+        item = profile("external", {"X-External": "header"})
+        repo.save_profile(item, api_key="external-key")
+        self.assertEqual(repo.get_api_key(item.id), "external-key")
+        self.assertEqual(repo.get_profile(item.id).headers, {"X-External": "header"})
+        repo.delete_profile(item.id)
+        self.assertEqual(repo.get_api_key(item.id), "")
+        self.assertIsNone(repo.get_profile(item.id))
+
 
 if __name__ == "__main__":
     unittest.main()
