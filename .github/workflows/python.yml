@@ -1,0 +1,30 @@
+name: Python tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install core test dependencies
+        run: python -m pip install --upgrade pip && python -m pip install "pydantic>=2,<3" "cryptography>=41" "platformdirs>=4" "portalocker>=2.8"
+      - name: Run unit tests
+        working-directory: python
+        run: python -m unittest discover -s tests -v
+      - name: Run existing boundary checks
+        working-directory: python/src
+        run: |
+          python config_store_check.py
