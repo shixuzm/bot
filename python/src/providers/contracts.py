@@ -1,7 +1,7 @@
 """内部统一模型调用契约；不暴露厂商 SDK 请求或响应对象。"""
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class ChatRole(str, Enum):
@@ -12,21 +12,33 @@ class ChatRole(str, Enum):
 
 
 class ChatMessage(BaseModel):
+    """纯文本消息；多模态 content parts 与工具调用结构留待独立契约版本。"""
+
     role: ChatRole
     content: str
 
 
 class ModelRequest(BaseModel):
-    model_id: str
-    messages: list[ChatMessage]
-    temperature: float | None = None
-    max_tokens: int | None = None
+    """一次模型调用请求。temperature 未指定时保持 None，不将 0 误判为缺省。"""
+
+    model_id: str = Field(min_length=1)
+    messages: list[ChatMessage] = Field(min_length=1)
+    temperature: float | None = Field(default=None, ge=0, le=2)
+    max_tokens: int | None = Field(default=None, gt=0, strict=True)
+
+    @field_validator("model_id")
+    @classmethod
+    def normalize_model_id(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("model_id 不能为空")
+        return value
 
 
 class UsageInfo(BaseModel):
-    prompt_tokens: int = 0
-    completion_tokens: int = 0
-    total_tokens: int = 0
+    prompt_tokens: int = Field(default=0, ge=0, strict=True)
+    completion_tokens: int = Field(default=0, ge=0, strict=True)
+    total_tokens: int = Field(default=0, ge=0, strict=True)
 
 
 class ModelResponse(BaseModel):
@@ -36,7 +48,69 @@ class ModelResponse(BaseModel):
     usage: UsageInfo | None = None
 
 
+class StreamEventType(str, Enum):
+    START = "start"
+    TEXT_DELTA = "text_delta"
+    USAGE = "usage"
+    END = "end"
+    ERROR = "error"
+
+
 class ModelStreamEvent(BaseModel):
-    type: str
+    """单个流事件。ERROR 只携带安全的错误码/摘要，不携带原始异常或凭据。"""
+
+    type: StreamEventType
     text_delta: str = ""
     usage: UsageInfo | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+
+    @model_validator(mode="after")
+    def validate_payload(self) -> "ModelStreamEvent":
+        if self.type == StreamEventType.USAGE and self.usage is None:
+            raise ValueError("usage 事件必须包含 usage")
+        if self.type == StreamEventType.ERROR and not self.error_code:
+            raise ValueError("error 事件必须包含 error_code")
+        if self.type != StreamEventType.USAGE and self.usage is not None:
+            raise ValueError("只有 usage 事件可以携带 usage")
+        if self.type != StreamEventType.ERROR and (self.error_code or self.error_message):
+            raise ValueError("只有 error 事件可以携带错误信息")
+        return self
+
+
+class StreamEventValidator:
+    """校验单条流的生命周期：start -> (delta|usage)* -> (end|error)。
+
+    asyncio.CancelledError 属于调用方取消信号，应由 Adapter 原样传播；
+    Adapter 必须在 finally 中关闭底层响应流，不得伪装成 end/error 事件。
+    """
+
+    def __init__(self) -> None:
+        self._started = False
+        self._finished = False
+
+    def accept(self, event: ModelStreamEvent) -> None:
+        if self._finished:
+            raise ValueError("流已进入终态，不能再接收事件")
+
+        if not self._started:
+            if event.type != StreamEventType.START:
+                raise ValueError("流的第一个事件必须是 start")
+            self._started = True
+            return
+
+        if event.type == StreamEventType.START:
+            raise ValueError("同一条流不能重复发送 start")
+
+        if event.type in {StreamEventType.END, StreamEventType.ERROR}:
+            self._finished = True
+            return
+
+        if event.type not in {StreamEventType.TEXT_DELTA, StreamEventType.USAGE}:
+            raise ValueError(f"不允许的流事件类型: {event.type.value}")
+
+    def finish(self) -> None:
+        if not self._started:
+            raise ValueError("流未发送 start")
+        if not self._finished:
+            raise ValueError("流结束前必须发送 end 或 error")
