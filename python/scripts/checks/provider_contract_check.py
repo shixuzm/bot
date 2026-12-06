@@ -2,7 +2,7 @@
 from contextlib import suppress
 from pathlib import Path
 
-from models import ModelMeta, ProviderProfile, ProviderProtocol
+from bot.domain.models import ModelMeta, ProviderProfile, ProviderProtocol
 
 from providers.base import ModelClient, ProviderAdapter
 from providers.compat import (
