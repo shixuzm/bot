@@ -1,10 +1,12 @@
-"""本地 Profile 配置仓库：元数据存 JSON，Key 与请求头只存 Fernet 密文。"""
+"""本地 Profile 仓库：元数据与密文通过可恢复事务协调写入。"""
 import json
 import os
 import re
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+
+import portalocker
 
 from models import ProviderProfile, utc_now
 from paths import cache_dir as default_cache_dir
@@ -17,136 +19,183 @@ _CACHE_NAME = re.compile(r"[A-Za-z0-9_.-]+")
 
 
 class ConfigRepository:
-    def __init__(
-        self,
-        config_path: Path | None = None,
-        cache_path: Path | None = None,
-        secure_store: SecureStore | None = None,
-    ):
-        self.config_dir = config_path or default_config_dir
-        self.cache_dir = cache_path or default_cache_dir
+    def __init__(self, config_path=None, cache_path=None, secure_store=None, credential_backend=None):
+        self.config_dir = Path(config_path or default_config_dir)
+        self.cache_dir = Path(cache_path or default_cache_dir)
         self.profiles_file = self.config_dir / profiles_file.name
         self.secrets_file = self.config_dir / secrets_file.name
         self.remote_cache_dir = self.cache_dir / remote_cache_dir.name
+        self.journal_file = self.config_dir / "profiles.transaction.json"
+        self.lock_file = self.config_dir / "profiles.lock"
         self.secure_store = secure_store or SecureStore(self.config_dir / "fernet.key")
+        if credential_backend is None:
+            from credential_backend import EncryptedFileCredentialBackend
+            credential_backend = EncryptedFileCredentialBackend(self.secrets_file, self.secure_store)
+        self.credential_backend = credential_backend
 
-    def list_profiles(self) -> list[ProviderProfile]:
-        return [self._attach_headers(ProviderProfile(**item)) for item in self._read_json(self.profiles_file, [])]
+    def list_profiles(self):
+        with self._locked():
+            metadata = self._read_json(self.profiles_file, [])
+            if not isinstance(metadata, list):
+                raise ValueError("Profile 元数据根节点必须是数组")
+            profiles = []
+            for item in metadata:
+                profile = ProviderProfile(**item)
+                try:
+                    profile.headers = self._read_headers(profile.id)
+                except (ValueError, TypeError):
+                    # 单条秘密损坏只影响该 Profile；其他 Profile 仍可读取和管理。
+                    profile.headers = {}
+                profiles.append(profile)
+            return profiles
 
-    def get_profile(self, profile_id: str) -> ProviderProfile | None:
-        for profile in self.list_profiles():
-            if profile.id == profile_id:
-                return profile
-        return None
+    def get_profile(self, profile_id):
+        with self._locked():
+            for item in self._read_json(self.profiles_file, []):
+                if item.get("id") == profile_id:
+                    profile = ProviderProfile(**item)
+                    try:
+                        profile.headers = self._read_headers(profile_id)
+                    except (ValueError, TypeError):
+                        profile.headers = {}
+                    return profile
+            return None
 
-    def save_profile(
-        self,
-        profile: ProviderProfile,
-        api_key: str | None = None,
-    ) -> ProviderProfile:
+    def save_profile(self, profile, api_key=None):
         self._ensure_config_dir()
-        profiles = self.list_profiles()
-        existing = self.get_profile(profile.id)
+        with self._locked():
+            metadata = self._read_json(self.profiles_file, [])
+            secrets = self._read_json(self.secrets_file, {})
+            if not isinstance(metadata, list) or not isinstance(secrets, dict):
+                raise ValueError("本地 Profile 或凭据文件结构损坏")
+            existing_data = next((item for item in metadata if item.get("id") == profile.id), None)
+            profile.created_at = (
+                ProviderProfile(**existing_data).created_at if existing_data else utc_now()
+            )
+            profile.updated_at = utc_now()
+            new_metadata = [item for item in metadata if item.get("id") != profile.id]
+            serialized = profile.model_dump(mode="json", exclude_none=True)
+            serialized.pop("headers", None)
+            new_metadata.append(serialized)
 
-        profile.created_at = existing.created_at if existing else utc_now()
-        profile.updated_at = utc_now()
-
-        profiles = [item for item in profiles if item.id != profile.id]
-        profiles.append(profile)
-        metadata = [item.model_dump(mode="json", exclude_none=True) for item in profiles]
-        for item in metadata:
-            item.pop("headers", None)
-        self._write_json(self.profiles_file, metadata)
-
-        secrets = self._read_json(self.secrets_file, {})
-        record = secrets.get(profile.id)
-        record = record if isinstance(record, dict) else {}
-        if api_key is not None:
-            if api_key == "":
-                record.pop("api_key", None)
-            else:
-                record["api_key"] = self.secure_store.encrypt_secret(api_key)
-        record["headers"] = self.secure_store.encrypt_secret(
-            json.dumps(profile.headers, ensure_ascii=False, sort_keys=True)
-        )
-        secrets[profile.id] = record
-        self._write_json(self.secrets_file, secrets)
+            record = secrets.get(profile.id, {})
+            if not isinstance(record, dict):
+                raise ValueError(f"Profile 凭据记录结构损坏: {profile.id}")
+            record = dict(record)
+            if api_key is not None:
+                if api_key == "":
+                    record.pop("api_key", None)
+                else:
+                    record["api_key"] = self.secure_store.encrypt_secret(api_key)
+            record["headers"] = self.secure_store.encrypt_secret(
+                json.dumps(profile.headers, ensure_ascii=False, sort_keys=True)
+            )
+            secrets[profile.id] = record
+            self._commit_documents(new_metadata, secrets)
         return profile
 
-    def delete_profile(self, profile_id: str) -> None:
-        profiles = [item for item in self.list_profiles() if item.id != profile_id]
-        metadata = [item.model_dump(mode="json", exclude_none=True) for item in profiles]
-        for item in metadata:
-            item.pop("headers", None)
-        self._write_json(self.profiles_file, metadata)
-        secrets = self._read_json(self.secrets_file, {})
-        secrets.pop(profile_id, None)
-        self._write_json(self.secrets_file, secrets)
+    def delete_profile(self, profile_id):
+        self._ensure_config_dir()
+        with self._locked():
+            metadata = self._read_json(self.profiles_file, [])
+            secrets = self._read_json(self.secrets_file, {})
+            if not isinstance(metadata, list) or not isinstance(secrets, dict):
+                raise ValueError("本地 Profile 或凭据文件结构损坏")
+            # 不解密其他 Profile；损坏记录也可以被单独删除。
+            new_metadata = [item for item in metadata if item.get("id") != profile_id]
+            secrets.pop(profile_id, None)
+            self._commit_documents(new_metadata, secrets)
 
-    def get_api_key(self, profile_id: str) -> str:
-        record = self._secret_record(profile_id)
-        return self.secure_store.decrypt_secret(record.get("api_key", ""))
+    def get_api_key(self, profile_id):
+        with self._locked():
+            return self.credential_backend.get_secret(profile_id, "api_key")
 
-    def get_headers(self, profile_id: str) -> dict[str, str]:
-        record = self._secret_record(profile_id)
-        token = record.get("headers", "")
-        if not token:
+    def get_headers(self, profile_id):
+        with self._locked():
+            return self._read_headers(profile_id)
+
+    def _read_headers(self, profile_id):
+        raw = self.credential_backend.get_secret(profile_id, "headers")
+        if not raw:
             return {}
         try:
-            return json.loads(self.secure_store.decrypt_secret(token))
+            value = json.loads(raw)
         except json.JSONDecodeError as exc:
-            raise ValueError("已保存的请求头 JSON 损坏") from exc
+            raise ValueError(f"Profile 请求头 JSON 损坏: {profile_id}") from exc
+        if not isinstance(value, dict) or any(
+            not isinstance(k, str) or not isinstance(v, str) for k, v in value.items()
+        ):
+            raise ValueError(f"Profile 请求头格式错误: {profile_id}")
+        return value
 
-    def _attach_headers(self, profile: ProviderProfile) -> ProviderProfile:
-        profile.headers = self.get_headers(profile.id)
-        return profile
-
-    def _secret_record(self, profile_id: str) -> dict:
-        record = self._read_json(self.secrets_file, {}).get(profile_id)
-        return record if isinstance(record, dict) else {}
-
-    def save_remote_cache(self, name: str, payload: dict) -> None:
+    def save_remote_cache(self, name, payload):
         self._validate_cache_name(name)
         self._ensure_cache_dir()
         data = {"fetched_at": datetime.now(timezone.utc).isoformat(), "payload": payload}
         self._write_json(self.remote_cache_dir / f"{name}.json", data)
 
-    def read_remote_cache(self, name: str) -> dict | None:
+    def read_remote_cache(self, name):
         self._validate_cache_name(name)
         path = self.remote_cache_dir / f"{name}.json"
         if not path.exists():
             return None
         return self._read_json(path, {}).get("payload")
 
-    def _ensure_config_dir(self) -> None:
+    def _locked(self):
+        self._ensure_config_dir()
+        return portalocker.Lock(str(self.lock_file), mode="a+", timeout=15)
+
+    def _commit_documents(self, metadata, secrets):
+        # 日志先持久化；任一文件替换中断后，下次访问会将两份目标文档补齐。
+        journal = {"profiles": metadata, "secrets": secrets}
+        self._write_json(self.journal_file, journal)
+        self._recover_transaction()
+
+    def _recover_transaction(self):
+        if not self.journal_file.exists():
+            return
+        journal = self._read_json(self.journal_file, {})
+        if not isinstance(journal, dict) or not isinstance(journal.get("profiles"), list) or not isinstance(journal.get("secrets"), dict):
+            raise ValueError("Profile 事务日志损坏，拒绝覆盖现有配置")
+        self._write_json(self.profiles_file, journal["profiles"])
+        self._write_json(self.secrets_file, journal["secrets"])
+        self.journal_file.unlink(missing_ok=True)
+
+    def _ensure_config_dir(self):
         self.config_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.config_dir.chmod(0o700)
+        if os.name != "nt":
+            self.config_dir.chmod(0o700)
 
-    def _ensure_cache_dir(self) -> None:
+    def _ensure_cache_dir(self):
         self.remote_cache_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.remote_cache_dir.chmod(0o700)
+        if os.name != "nt":
+            self.remote_cache_dir.chmod(0o700)
 
-    def _validate_cache_name(self, name: str) -> None:
+    def _validate_cache_name(self, name):
         if not _CACHE_NAME.fullmatch(name):
             raise ValueError("缓存名称只能包含字母、数字、下划线、点和短横线")
 
-    def _read_json(self, path: Path, default):
+    def _read_json(self, path, default):
         if not path.exists():
             return default
         try:
             return json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
+        except (OSError, json.JSONDecodeError) as exc:
             raise ValueError(f"本地配置文件损坏: {path.name}") from exc
 
-    def _write_json(self, path: Path, data) -> None:
+    def _write_json(self, path, data):
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
-        os.close(fd)
+        fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
         tmp_path = Path(tmp_name)
         try:
-            with tmp_path.open("w", encoding="utf-8") as file:
+            if os.name != "nt":
+                os.fchmod(fd, FILE_MODE)
+            with os.fdopen(fd, "w", encoding="utf-8") as file:
                 json.dump(data, file, ensure_ascii=False, indent=2)
+                file.flush()
+                os.fsync(file.fileno())
             tmp_path.replace(path)
-            path.chmod(FILE_MODE)
+            if os.name != "nt":
+                path.chmod(FILE_MODE)
         finally:
             tmp_path.unlink(missing_ok=True)
