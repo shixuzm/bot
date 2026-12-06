@@ -2,7 +2,7 @@
 
 ## 项目文档
 
-- [界面参考原型](../local-ai-bot-ui-mockup.html) — 本地 AI Bot 界面设计参考
+- [界面参考原型](../UI.html) — 本地 AI Bot 界面设计参考
 
 - [根目录使用说明](../README.md) — 环境初始化、本地配置、自检命令、测试入口与当前实现边界
 - [项目总计划书（PRD）](PRD.md) — 产品愿景、范围、功能/非功能需求、项目级验收与发布策略
@@ -30,7 +30,7 @@ bot/
 │   ├── PRD-01.md
 │   ├── PRD-02.md
 │   ├── README.md
-└── local-ai-bot-ui-mockup.html
+└── UI.html
 └── python/
     ├── requirements-lock.txt
     ├── requirements-dev.txt
@@ -86,7 +86,7 @@ bot/
 | --- | --- |
 | `.github/workflows/` | CI 工作流；当前运行单元测试和存储/Provider 边界检查 |
 | `docs/` | 产品需求、阶段计划与交付记录 |
-| `local-ai-bot-ui-mockup.html` | 仓库根目录的界面设计参考原型 |
+| `UI.html` | 项目根目录的界面参考原型 |
 | `python/src/` | Python Agent 运行时代码及旧导入兼容入口 |
 | `python/scripts/checks/` | 开发与 CI 使用的独立自检脚本，不进入运行时包 |
 | `python/src/bot/core/` | 应用级基础设施与环境配置 |
