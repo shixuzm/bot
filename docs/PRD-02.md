@@ -1,6 +1,6 @@
 # PRD-02：Provider 注册表与协议抽象实施计划
 
-> **状态：** PR-02.1 本地契约开发中；Registry、Adapter、Factory、模型目录和能力解析尚未实现、测试或验收。  
+> **状态：** PRD-02.1 本地契约开发中；Registry、Adapter、Factory、模型目录和能力解析尚未实现、测试或验收。  
 > **前置基线：** PRD-01 已完成。  
 > **相关独立阶段：** PRD-02b 本地加密配置与凭据存储，实验性实现存在但尚待独立验收。  
 > **产品需求：** [项目总 PRD](PRD.md)。  
@@ -104,7 +104,7 @@ PRD-02 完成后应具备：
 - 默认兼容层接受 OpenAI 风格 `model` 别名；非默认协议返回 `UnsupportedProtocolError`。
 - 普通响应和流式响应都有明确结束、错误和取消语义。
 
-### 4.1 当前内部请求与流事件约束（PR-02.1）
+### 4.1 当前内部请求与流事件约束（PRD-02.1）
 
 - `ModelRequest.model_id` 去除首尾空格后不能为空；`messages` 至少包含一条消息。
 - 当前消息角色限定为 `system`、`user`、`assistant`、`tool`；消息内容当前仅为字符串。
@@ -115,14 +115,14 @@ PRD-02 完成后应具备：
 - 调用方取消使用 Python `asyncio.CancelledError` 传播，不伪装成服务端 `end` 或 `error`；未来 Adapter 必须在清理路径关闭底层响应流。
 - 工具调用结构和多模态 content parts 暂不实现。后续应以可选结构化字段扩展消息契约，保持现有字符串 content 的兼容性；不得把厂商 SDK 对象直接放入内部契约。
 
-- PR-02.1 不解析多模态消息部件、工具调用结构或其他协议专有事件。
+- PRD-02.1 不解析多模态消息部件、工具调用结构或其他协议专有事件。
 - 明确 PRD-02b CredentialBackend 如何接入，不将存储实现耦合到 Adapter。
 
 ## 5. 实施切片与验收
 
 ### PRD-02.1：统一接口定义
 
-先完成现有代码兼容性审查和接口契约设计，再进入实现。必须说明临时 `config.py`、当前 Profile/ModelMeta、CredentialBackend 与目标接口的映射及迁移边界。PR-02.1 只落地内部契约、运行时凭据模型、默认模型校验和默认 OpenAI Chat 归一化；不含 HTTP Client、Registry、Factory、模型目录或未实现协议 Adapter。
+先完成现有代码兼容性审查和接口契约设计，再进入实现。必须说明临时 `config.py`、当前 Profile/ModelMeta、CredentialBackend 与目标接口的映射及迁移边界。PRD-02.1 只落地内部契约、运行时凭据模型、默认模型校验和默认 OpenAI Chat 归一化；不含 HTTP Client、Registry、Factory、模型目录或未实现协议 Adapter。
 
 ### PRD-02.2：Provider Registry
 
