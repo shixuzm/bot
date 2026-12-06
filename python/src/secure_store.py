@@ -1,5 +1,6 @@
-"""Fernet 本机加解密；密钥以独占创建方式写入，避免并发初始化覆盖。"""
+"""Fernet 本机加解密；密钥通过完整临时文件原子发布。"""
 import os
+import tempfile
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -18,11 +19,10 @@ class SecureStore:
         self.key_file.parent.mkdir(parents=True, exist_ok=True, mode=DIR_MODE)
         if os.name != "nt":
             self.key_file.parent.chmod(DIR_MODE)
-
         try:
             key = self.key_file.read_bytes()
         except FileNotFoundError:
-            key = self._create_key_exclusively()
+            key = self._create_key_atomically()
         try:
             Fernet(key)
         except (TypeError, ValueError) as exc:
@@ -31,23 +31,27 @@ class SecureStore:
             self.key_file.chmod(FILE_MODE)
         return key
 
-    def _create_key_exclusively(self) -> bytes:
+    def _create_key_atomically(self) -> bytes:
         key = Fernet.generate_key()
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        fd, name = tempfile.mkstemp(
+            dir=self.key_file.parent, prefix=self.key_file.name + ".", suffix=".tmp"
+        )
+        temp_path = Path(name)
         try:
-            fd = os.open(self.key_file, flags, FILE_MODE)
-        except FileExistsError:
-            # 另一个进程已先创建密钥，必须读取它而不是覆盖。
-            return self.key_file.read_bytes()
-        try:
+            if os.name != "nt":
+                os.fchmod(fd, FILE_MODE)
             with os.fdopen(fd, "wb") as file:
                 file.write(key)
                 file.flush()
                 os.fsync(file.fileno())
-        except Exception:
-            self.key_file.unlink(missing_ok=True)
-            raise
-        return key
+            try:
+                # 硬链接只会在完整临时文件已关闭后出现，避免其他进程读到半成品。
+                os.link(temp_path, self.key_file)
+                return key
+            except FileExistsError:
+                return self.key_file.read_bytes()
+        finally:
+            temp_path.unlink(missing_ok=True)
 
     def encrypt_secret(self, plaintext: str) -> str:
         if not isinstance(plaintext, str):
