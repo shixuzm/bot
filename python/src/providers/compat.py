@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from models import ProviderProtocol
+from bot.domain.models import ProviderProtocol
 
 from providers.contracts import (
     ChatMessage,
