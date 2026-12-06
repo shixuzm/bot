@@ -32,17 +32,19 @@ bot/
 └── python/
     ├── requirements-lock.txt
     ├── requirements-dev.txt
+    ├── scripts/
+    │   └── checks/
+    │       ├── agent_mcp_check.py
+    │       ├── config_store_check.py
+    │       └── provider_contract_check.py
     ├── src/
-    │   ├── agent_mcp_check.py
     │   ├── config.py
     │   ├── config_repo.py              # 旧导入兼容入口
-    │   ├── config_store_check.py
     │   ├── credential_backend.py      # 旧导入兼容入口
     │   ├── hello_agent.py
     │   ├── mcp_server_demo.py
     │   ├── models.py                  # 旧导入兼容入口
     │   ├── paths.py                   # 旧导入兼容入口
-    │   ├── provider_contract_check.py
     │   ├── secure_store.py             # 旧导入兼容入口
     │   ├── bot/
     │   │   ├── __init__.py
@@ -79,7 +81,8 @@ bot/
 | --- | --- |
 | `.github/workflows/` | CI 工作流；当前运行单元测试和存储/Provider 边界检查 |
 | `docs/` | 产品需求、阶段计划、交付记录和界面参考资料 |
-| `python/src/` | Python Agent 入口、自检脚本及旧导入兼容入口 |
+| `python/src/` | Python Agent 运行时代码及旧导入兼容入口 |
+| `python/scripts/checks/` | 开发与 CI 使用的独立自检脚本，不进入运行时包 |
 | `python/src/bot/core/` | 应用级基础设施与环境配置 |
 | `python/src/bot/domain/` | 与外部服务和基础设施无关的领域模型 |
 | `python/src/bot/storage/` | Profile 仓库、凭据后端、本地加密与跨平台路径 |
@@ -115,19 +118,19 @@ cd python && .venv/bin/python src/hello_agent.py
 MCP 工具链路：
 
 ```bash
-cd python && .venv/bin/python src/agent_mcp_check.py
+cd python && PYTHONPATH=src .venv/bin/python scripts/checks/agent_mcp_check.py
 ```
 
 本地配置与加密存储自检：
 
 ```bash
-cd python && .venv/bin/python src/config_store_check.py
+cd python && PYTHONPATH=src .venv/bin/python scripts/checks/config_store_check.py
 ```
 
 Provider 契约自检：
 
 ```bash
-cd python && .venv/bin/python src/provider_contract_check.py
+cd python && PYTHONPATH=src .venv/bin/python scripts/checks/provider_contract_check.py
 ```
 
 单元测试：

@@ -66,9 +66,9 @@ cd python
 | 检查目的 | 命令 |
 | --- | --- |
 | Agent 最小环境自检（空 Key 不构造客户端） | `.venv/bin/python src/hello_agent.py` |
-| MCP 示例工具链路清单自检 | `.venv/bin/python src/agent_mcp_check.py` |
-| 本地配置、加密存储和缓存边界自检 | `.venv/bin/python src/config_store_check.py` |
-| Provider 请求、响应和流事件契约自检 | `.venv/bin/python src/provider_contract_check.py` |
+| MCP 示例工具链路清单自检 | `PYTHONPATH=src .venv/bin/python scripts/checks/agent_mcp_check.py` |
+| 本地配置、加密存储和缓存边界自检 | `PYTHONPATH=src .venv/bin/python scripts/checks/config_store_check.py` |
+| Provider 请求、响应和流事件契约自检 | `PYTHONPATH=src .venv/bin/python scripts/checks/provider_contract_check.py` |
 | 单元测试 | `.venv/bin/python -m unittest discover -s tests -v` |
 
 MCP 自检只读取工具清单，不发起真实模型请求。真实模型连通性需要用户配置有效凭据后另行验证。

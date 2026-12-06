@@ -26,7 +26,9 @@ jobs:
         working-directory: python
         run: python -m unittest discover -s tests -v
       - name: Run existing boundary checks
-        working-directory: python/src
+        working-directory: python
+        env:
+          PYTHONPATH: src
         run: |
-          python config_store_check.py
-          python provider_contract_check.py
+          python scripts/checks/config_store_check.py
+          python scripts/checks/provider_contract_check.py
