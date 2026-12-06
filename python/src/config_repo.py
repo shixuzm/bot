@@ -157,10 +157,14 @@ class ConfigRepository:
         return isinstance(self.credential_backend, EncryptedFileCredentialBackend)
 
     def _restore_external_secrets(self, profile_id, previous):
-        # 尽力回滚外部凭据后端；原始异常仍向调用方传播。
+        # 回滚时必须区分恢复旧值与删除新建值；空值通过 delete_secret 清理。
+        # 原始写入异常仍由调用方传播，回滚失败不能改变该异常。
         for key, value in previous.items():
             try:
-                self.credential_backend.set_secret(profile_id, key, value)
+                if value:
+                    self.credential_backend.set_secret(profile_id, key, value)
+                else:
+                    self.credential_backend.delete_secret(profile_id, key)
             except Exception:
                 pass
 
