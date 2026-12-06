@@ -1,169 +1,149 @@
-# PR-2：Provider 注册表与协议抽象计划
+# PR-2：Provider 注册表与协议抽象实施计划
 
-> 状态：计划已确认，尚未开始实现、测试或验收。  
-> 基线：PR-1 正式完成；PR-2b 相关代码即使已存在于 `main`，仍视为实验性代码，未通过独立验收前不得视为已完成或作为 PR-2 的强制前置条件。
+> **状态：** 计划已整理，尚未完成 PR-2 实现、测试和验收。  
+> **前置基线：** PR-1 已完成。  
+> **相关独立阶段：** PR-2b 本地加密配置与凭据存储，实验性实现存在但尚待独立验收。  
+> **产品需求：** [项目总 PRD](PRD.md)。  
+> **架构决策：** [PR-00](PR-00-foundation.md)。
 
-## 1. 目标
+PR-2 是项目阶段编号，不代表必须创建 GitHub Pull Request。正式开发按项目规则直接进入 `main`。
 
-建立稳定、可扩展、厂商中立的 Provider 接入层，使 Bot 能通过统一内部接口接入不同模型服务，并为后续任务审查、Worker 分发和桌面应用提供稳定边界。
+## 1. 目标与成功结果
+
+建立厂商中立、可扩展、可测试的 Provider 接入层。Agent 通过统一内部模型接口调用服务，不直接处理厂商协议、SDK 类型或凭据明文。
+
+PR-2 完成后应具备：
+
+- 可按 Profile 选择协议并创建统一模型客户端。
+- 可通过 Registry 注册和查找协议 Adapter。
+- 首期可调用 OpenAI Chat Completions 兼容服务，支持普通请求和流式响应。
+- 支持自定义 Base URL、模型 ID、API Key、请求 Header 和超时。
+- 可选获取模型目录；目录不可用时仍可手动配置模型。
+- 统一模型元数据和能力状态，并保留字段来源。
+- 有独立 Mock 服务端契约测试、错误测试和 CI。
+
+## 2. 外部接口兼容性原则
 
 核心原则：
 
 **内部接口统一，外部接口优先采用兼容性强的开放协议；厂商专有协议通过独立 Adapter 接入。**
 
-PR-2 首期正式实现 OpenAI Chat Completions 兼容协议。其他协议可以定义扩展点，但不得在没有实现和测试的情况下宣称可用。
-
-## 2. 长期接口与兼容性原则
-
-### 2.1 外部接口选择顺序
-
-1. 开放标准、跨厂商且有多个独立实现的协议。
-2. 被多个服务商和自建网关支持的事实兼容协议。
-3. 厂商官方专有协议，通过独立 Adapter 提供。
-4. 单一项目自定义协议，仅在确有必要时采用。
-
-具体技术优先选择：
-
-| 领域 | 优先方案 | 约束 |
+| 领域 | 首选方案 | 实施约束 |
 | --- | --- | --- |
-| 网络传输 | HTTP / HTTPS | 不绑定单一云厂商传输层 |
-| 数据格式 | JSON | 内部使用自有类型模型 |
-| 流式传输 | SSE（适用时） | 解析与协议适配隔离 |
-| 认证 | Bearer Token | 同时允许服务端要求的自定义 Header |
-| 通用模型调用 | OpenAI Chat Completions 兼容接口 | 作为首期通用接入路径，不假定所有实现完全一致 |
-| 模型列表 | 兼容 `/v1/models` 的目录端点 | 可选能力，不是模型调用前置条件 |
-| 扩展方式 | Adapter / Registry | 新协议不应侵入 Agent 核心 |
+| 传输 | HTTP/HTTPS | 不绑定单一云厂商 |
+| 数据格式 | JSON | 内部映射到自有类型 |
+| 流式传输 | SSE（协议适用时） | 解析逻辑隔离在 Adapter |
+| 认证 | Bearer Token | 允许额外自定义 Header |
+| 首期模型调用 | OpenAI Chat Completions 兼容接口 | 不假定所有兼容服务行为完全一致 |
+| 模型目录 | `/v1/models` 等兼容端点 | 可选；不是调用模型的前置条件 |
+| 扩展 | Adapter + Registry | 新协议不得侵入 Agent 核心 |
 
-OpenAI 兼容表示请求格式具有兼容性，不代表所有服务对工具调用、图片、推理参数、流式事件和错误格式的行为完全一致。必须通过能力声明和兼容性测试识别差异。
+### 2.1 兼容性边界
 
-### 2.2 不绑定单一厂商
+“OpenAI 兼容”只说明请求/响应具有一定格式兼容性，不代表工具调用、图片输入、推理参数、流式事件和错误格式完全一致。
 
-- Provider 核心不得要求某一家厂商 SDK 才能运行。
-- 优先使用通用 HTTP 客户端；如使用厂商 SDK，必须封装在独立 Adapter 内。
-- 不得将厂商 SDK 的请求、响应或异常对象泄漏到 Agent 内部接口。
-- Provider 必须支持自定义 Base URL。
-- 支持 API Key、用户自定义 Header、超时和必要的路径配置。
-- 服务商 API 变更应尽可能限制在对应 Adapter 内。
-- 不得为了抽象而实现 PR-2 范围外的网关、Key 池、限流、熔断或负载均衡。
+- 通过能力声明和契约测试识别实际支持范围。
+- 不支持的参数必须按明确策略拒绝或安全省略，不能伪造成功。
+- 未知能力保持 UNKNOWN，不根据模型名称猜测。
+- Provider 核心不强制依赖任何一家厂商 SDK。
+- 若使用厂商 SDK，必须封装在独立 Adapter 内。
+- 服务商 API 变更应尽可能限制在对应 Adapter。
 
-### 2.3 兼容模式与原生模式
+## 3. 领域对象与职责
 
-一个 Provider Profile 可以选择通用兼容协议或厂商原生协议。协议选择必须明确记录，不能根据 Provider 名称隐式猜测。
+| 组件 | 职责 | 不负责 |
+| --- | --- | --- |
+| ProviderProfile | 服务入口、协议、Base URL、默认模型、请求设置和凭据引用 | 保存明文密钥 |
+| Protocol | 外部协议标识 | 表示厂商身份 |
+| Adapter | 请求构造、响应解析、流式处理和错误映射 | 任务调度 |
+| ProviderRegistry | Adapter 注册、查询和协议发现 | 管理 Profile 持久化 |
+| ProviderFactory | 根据 Profile、Registry 和凭据创建统一客户端 | 额度、Worker、UI |
+| ModelCatalog | 获取、规范化模型目录 | 推测模型能力 |
+| ModelMetadata | 内部统一模型描述 | 绑定某一家 SDK 类型 |
+| CapabilityResolver | 合并能力来源和用户覆盖 | 将 UNKNOWN 自动转成支持 |
+| Agent Model Interface | 对 Agent 暴露统一调用方法 | 读取凭据或判断外部协议 |
 
-同一服务可以提供多个协议入口时，允许建立不同 Profile 指向同一服务地址，但每个 Profile 的协议和模型配置必须明确。
+凭据通过独立 CredentialBackend/Secret Provider 抽象读取。PR-2 不应把密钥明文放进普通 Profile 序列化、模型元数据、日志或异常文本。
 
-### 2.4 能力差异处理
+## 4. 统一接口设计要求（PR-2.1）
 
-- 能力状态统一为 `UNKNOWN`、`SUPPORTED`、`UNSUPPORTED`。
-- 不得仅凭模型名称推断能力。
-- 不得把“协议支持”误认为“服务端实现完整支持”。
-- 不支持的参数应按明确策略拒绝或安全省略，不得静默伪造成功。
-- 未知能力保持 UNKNOWN。
-- 目录接口不可用时，仍允许调用用户已明确配置的模型。
-- 不同能力字段分别记录来源和更新时间。
+交付：
 
-## 3. 领域模型与职责边界
+- Provider Profile 和协议标识的边界定义。
+- Adapter 抽象接口。
+- 内部统一模型调用接口。
+- 普通响应与流式响应的统一契约。
+- Model Metadata、Capability 状态和来源模型。
+- 统一异常类型、类型标注和接口文档。
+- 与现有 PR-1 临时配置及 PR-2b 凭据接口的兼容性映射。
 
-| 概念 | 职责 |
-| --- | --- |
-| Provider Profile | 用户配置的服务入口：名称、Base URL、协议、凭据引用、默认模型、请求设置 |
-| Protocol | 外部通信协议标识，不代表服务商身份 |
-| Adapter | 实现某种协议的请求构造、响应解析、流式处理和错误映射 |
-| Provider Registry | 注册、查找和创建 Adapter |
-| Provider Factory | 根据 Profile、Registry 和凭据构造内部模型客户端 |
-| Model Catalog | 获取、规范化和缓存模型目录 |
-| Model Metadata | 内部统一模型描述和能力信息 |
-| Capability Resolver | 合并不同来源的能力信息及用户覆盖 |
-| Agent | 只依赖内部统一模型接口，不直接判断厂商协议 |
+建议错误分类：
 
-Provider Factory 不负责额度计费、任务调度、Worker 分发、群聊或 UI。
+- ProviderNotFound
+- UnsupportedProtocol
+- InvalidConfiguration
+- MissingCredential
+- AuthenticationError
+- ConnectionError
+- RequestTimeout
+- ModelNotFound
+- ModelCatalogError
+- ProviderResponseError
+- StreamInterrupted
 
-## 4. 开发切片
+验收：
+
+- Profile、Protocol、Adapter、Registry、Factory 职责分离。
+- 核心接口具备完整类型标注和文档。
+- 无循环依赖。
+- 内部接口不暴露厂商 SDK 类型。
+- 敏感字段不会被普通模型序列化或日志意外输出。
+- 普通响应和流式响应都有明确结束、错误和取消语义。
+- 明确 PR-2b CredentialBackend 如何接入，不将存储实现耦合到 Adapter。
+
+## 5. 实施切片与验收
 
 ### PR-2.1：统一接口定义
 
-交付：
-
-- Provider Profile 和协议标识。
-- Provider Adapter 抽象接口。
-- 内部统一模型调用接口。
-- Model Metadata 与能力状态。
-- 统一异常类型和类型标注。
-
-建议错误分类：ProviderNotFound、UnsupportedProtocol、InvalidConfiguration、AuthenticationError、ConnectionError、RequestTimeout、ModelNotFound、ModelCatalogError、ProviderResponseError。
-
-验收：
-
-- Provider、Protocol、Adapter 职责分离。
-- 核心接口有完整类型标注和文档。
-- 不存在循环依赖。
-- 内部接口不暴露厂商 SDK 类型。
-- 敏感字段不会被普通模型序列化或日志意外输出。
+先完成现有代码兼容性审查和接口契约设计，再进入实现。必须说明临时 `config.py`、当前 Profile/ModelMeta、CredentialBackend 与目标接口的映射及迁移边界。
 
 ### PR-2.2：Provider Registry
 
-交付：
+交付：Adapter 注册、查询、协议发现、重复注册策略和未知协议处理。
 
-- Adapter 注册、查询和协议发现。
-- 重复注册检测及明确策略。
-- 未注册协议错误处理。
-
-验收：
-
-- Mock Adapter 可注册并按协议检索。
-- 重复注册行为确定且有测试。
-- 未注册协议返回可识别异常，不导致进程崩溃。
-- Registry 不依赖具体 Provider 名称。
+验收：Mock Adapter 可注册和检索；重复注册行为确定且有测试；未知协议返回明确异常；Registry 不依赖具体 Provider 名称。
 
 ### PR-2.3：OpenAI Chat 兼容 Adapter
 
-首期唯一正式实现。
+首期唯一正式实现协议。
 
-交付：
-
-- 普通文本请求。
-- 流式响应。
-- 自定义 Base URL。
-- API Key 和自定义 Header。
-- 模型 ID、请求超时。
-- 认证、网络、超时、服务端错误映射。
+交付：普通文本请求、流式响应、自定义 Base URL、API Key、自定义 Header、模型 ID、超时和错误映射。
 
 验收：
 
-- 可连接符合兼容契约的测试服务。
-- 请求和响应解析有单元及契约测试。
-- 流式事件可正确解析，结束和错误状态可识别。
-- 服务端错误不会被误报为成功。
+- 请求构造、响应解析和流式事件有单元及契约测试。
+- 流结束、服务端错误和流中断可识别。
+- 服务端错误不得被误报为成功。
 - API Key 不进入日志、异常文本或测试快照。
+- 使用独立 Mock 服务端验证兼容行为。
 
-OpenAI Responses、Anthropic Messages、Gemini Native 在本 PR 仅保留扩展点或协议标识；未完成独立实现和测试前不得标记为可用。
+OpenAI Responses、Anthropic Messages、Gemini Native 在本阶段只保留扩展点或协议标识；没有独立实现和测试前不得标记为可用。
 
 ### PR-2.4：Provider Factory
 
-交付：
+交付：读取 Profile、校验配置、从 Registry 选择 Adapter、安全获取凭据并创建统一客户端。
 
-- 从 Profile 读取协议。
-- 校验必要配置。
-- 从 Registry 取得 Adapter。
-- 安全取得凭据。
-- 创建内部统一模型客户端。
-
-验收：
-
-- 仅凭有效 Profile 即可创建客户端。
-- Agent 不需要自己判断协议或读取 API Key。
-- 不支持协议、无效配置和缺失凭据有明确错误。
-- Factory 不承担任务调度、额度管理或故障转移。
+验收：有效 Profile 可创建客户端；Agent 不自行判断协议或读取 API Key；缺失凭据、无效配置和不支持协议均返回明确错误；Factory 不承担额度或故障转移。
 
 ### PR-2.5：模型目录与元数据规范化
 
-建议统一字段：
+建议字段：
 
 | 字段 | 说明 |
 | --- | --- |
-| provider_id | 所属 Provider Profile 标识 |
+| provider_id | Provider Profile 标识 |
 | model_id | 服务端原始模型 ID |
-| display_name | 展示名称 |
+| display_name | 展示名称，可为空 |
 | context_window | 上下文长度，可为空 |
 | max_output_tokens | 最大输出长度，可为空 |
 | tool_use | 工具调用能力状态 |
@@ -175,14 +155,14 @@ OpenAI Responses、Anthropic Messages、Gemini Native 在本 PR 仅保留扩展�
 
 验收：
 
-- 模型以 Provider Profile + model_id 唯一定位，避免不同服务同名模型冲突。
+- 以 Provider Profile + model_id 唯一定位模型。
 - 保留服务端原始模型 ID。
 - 缺失字段不编造，未知能力为 UNKNOWN。
-- 模型目录获取失败不阻断已配置模型调用。
-- 保留最近一次成功目录数据；刷新失败时明确标注数据陈旧状态。
-- `/v1/models` 不可用或不兼容时，允许用户手动指定模型。
+- 模型目录失败不阻断已配置模型调用。
+- 保留最近一次成功目录数据，刷新失败标注陈旧状态。
+- `/v1/models` 不可用时允许手动指定模型。
 
-### PR-2.6：能力解析与覆盖
+### PR-2.6：能力解析与用户覆盖
 
 来源优先级：
 
@@ -191,37 +171,24 @@ OpenAI Responses、Anthropic Messages、Gemini Native 在本 PR 仅保留扩展�
 3. 远程模型目录。
 4. UNKNOWN。
 
-验收：
+验收：每个字段独立记录来源和时间；目录刷新不覆盖用户值；删除覆盖后可回退；未知值不自动提升为支持；优先级和冲突处理有自动化测试。
 
-- 每个能力字段独立记录来源和时间。
-- 用户覆盖不会被目录刷新覆盖。
-- 删除用户覆盖后可回退到自动来源。
-- 未知值不会被自动提升为支持。
-- 来源优先级和冲突处理有自动化测试。
+### PR-2.7：自动化测试、文档与最终审查
 
-### PR-2.7：自动化测试、文档和审查
-
-交付：
-
-- Registry、Adapter、Factory、Catalog、Capability 的测试。
-- Mock HTTP 服务和协议契约测试。
-- 流式响应测试。
-- CI 自动运行测试及基础代码检查。
-- Provider 配置、扩展 Adapter 和兼容限制文档。
+交付：Registry、Adapter、Factory、Catalog、Capability 测试；Mock HTTP 服务；流式测试；CI；Provider 配置与扩展文档。
 
 验收：
 
-- 核心测试不需要真实 API Key 或真实模型服务。
-- 使用至少两个独立 Mock 服务端实现验证同一 OpenAI Chat 兼容客户端，覆盖不同 Base URL、Header 和细微行为差异。
+- 核心测试无需真实 API Key 或真实模型服务。
+- 至少两个独立 Mock 服务端实现验证同一 OpenAI Chat 兼容客户端，覆盖不同 Base URL、Header 和行为差异。
 - 覆盖认证失败、超时、连接失败、服务端错误、畸形响应和流中断。
-- 所有核心测试通过；不得通过跳过失败测试来获得绿色结果。
-- CI 运行成功。
-- 文档与实际实现一致。
-- 最终代码审查无未解决阻断级问题。
+- 所有核心测试实际运行通过，不通过跳过失败测试制造绿色结果。
+- CI 成功，文档与实现一致。
+- 最终审查不存在未解决的阻断级问题。
 
-## 5. 建议目录结构
+## 6. 目标目录结构（非强制迁移清单）
 
-以下为目标结构，实施前需结合现有源码审查，避免重复造轮子或不必要迁移：
+以下仅为目标结构示意。实施前必须审查当前源码，避免重复造轮子或不必要迁移：
 
 ```text
 python/
@@ -238,7 +205,6 @@ python/
 │   │       ├── base.py
 │   │       ├── models.py
 │   │       └── capabilities.py
-│   └── ...
 └── tests/
     └── providers/
         ├── test_registry.py
@@ -248,7 +214,7 @@ python/
         └── test_capabilities.py
 ```
 
-## 6. PR-2 总体验收清单
+## 7. PR-2 总体验收清单
 
 - [ ] Provider、Protocol、Adapter 职责清晰。
 - [ ] 内部模型接口不暴露厂商 SDK 类型。
@@ -258,7 +224,7 @@ python/
 - [ ] 至少两个独立 Mock 服务端验证兼容接入。
 - [ ] Factory 能根据 Profile 创建统一客户端。
 - [ ] Agent 不直接管理协议和凭据。
-- [ ] 模型目录规范化并允许手动模型 ID。
+- [ ] 模型目录规范化，允许手动模型 ID。
 - [ ] 目录失败不阻断已配置模型调用。
 - [ ] 能力状态、字段来源和用户覆盖正确。
 - [ ] 日志、异常和序列化不会泄露凭据。
@@ -267,29 +233,26 @@ python/
 - [ ] 文档与实现一致。
 - [ ] 最终审查无阻断级问题。
 
-**全部满足且审查通过后，才能将 PR-2 标记为正式完成。** 计划文档提交、代码开发完成、测试通过和 PR 合并是不同状态，不得混为一谈。
+**全部满足且审查通过后，PR-2 才能标记为正式完成。**
 
-## 7. 明确不在 PR-2 范围
+## 8. 明确不在 PR-2 范围
 
 - PR-2b 本地加密配置存储的正式验收。
-- OpenAI Responses、Anthropic Messages、Gemini Native 的完整适配器实现。
-- 自动故障转移、负载均衡、限流熔断。
+- OpenAI Responses、Anthropic Messages、Gemini Native 的完整 Adapter。
+- 自动故障转移、负载均衡、限流、熔断和 Key 池。
 - 额度、计费和成本管理。
-- 任务包、人工审查、Worker、群聊、结果汇聚、桌面 UI、远程 Worker。
+- TaskPackage、人工审查、Worker、群聊、结果汇聚、桌面 UI 和远程 Worker。
 
-## 8. 开源参考与许可证规则
+## 9. 开源参考与许可证规则
 
-每个开发切片开始前，按实际问题调研 GitHub 和 Gitee 项目。至少核查仓库存在性、最近维护情况、许可证、关键源码、测试覆盖和依赖引入成本。优先参考官方 SDK/协议文档及成熟项目的抽象方式。
+每个开发切片开始前，根据实际问题调研 GitHub/Gitee 项目及官方协议文档。至少核查仓库存在性、维护状态、许可证、关键源码、测试和依赖引入成本。参考架构不等于复制代码；复制代码或引入依赖前必须重新审计许可证和义务。
 
-参考不等于复制。任何第三方代码复制或依赖引入前，必须检查许可证及其义务，并在项目中保留必要声明。不得仅凭 README 或搜索摘要认定实现可靠。
+## 10. 执行规则
 
-## 9. 开发执行规则
-
-0. 所有正式开发和发布以 `main` 为唯一长期分支；允许按需创建临时测试分支隔离验证，测试结束后先保存必要报告并检查未提交/未保存改动，确认无须保留后自动删除，最终检查远程分支仅剩 `main`。若存在尚未保存的有效修改，禁止直接删除。
-
-1. 严格按 PR-2.1 至 PR-2.7 顺序推进，不跳阶段。
-2. 每个切片先审查现有代码和相关开源实现，再确定改动。
-3. 每个切片完成后运行对应测试并记录结果。
-4. 未实际运行的测试不得标记通过。
-5. 不把 PR-2b 实验性代码视为 PR-2 已完成。
-6. 本计划文档提交不代表 PR-2 开始实现或完成验收。
+1. `main` 是唯一长期分支，正式开发直接提交 `main`；不要求创建 GitHub PR。
+2. 只有确有隔离测试需求时才创建临时分支；测试后先保存报告并检查有效修改，再清理，最终确认远程仅剩 `main`。
+3. 严格按 PR-2.1 至 PR-2.7 顺序推进，不跳阶段。
+4. 每个切片开始前审查现有源码、PR-2b 接口和相关开源实现。
+5. 每个切片先定义目标、影响面、测试和验收标准，再修改代码。
+6. 未实际运行的测试不得标记通过。
+7. 不把 PR-2b 实验性代码视为已验收，也不将 PR-2 计划整理视为 PR-2 实现完成。
