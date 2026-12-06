@@ -19,6 +19,7 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
+          cache-dependency-path: python/requirements-lock.txt
       - name: Install core test dependencies
         run: python -m pip install --upgrade pip && python -m pip install "pydantic>=2,<3" "cryptography>=41" "platformdirs>=4" "portalocker>=2.8"
       - name: Run unit tests
