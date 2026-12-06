@@ -120,6 +120,25 @@ class ConfigRepositoryTests(unittest.TestCase):
                 default_model_id="missing-model",
             )
 
+    def test_base_url_port_must_be_in_valid_range(self):
+        for port in ("invalid", "0", "65536"):
+            with self.subTest(port=port):
+                with self.assertRaises(ValueError):
+                    ProviderProfile(
+                        name="invalid-port",
+                        protocol=ProviderProtocol.OPENAI_CHAT,
+                        base_url=f"https://example.test:{port}/v1",
+                    )
+
+        for port in ("1", "65535"):
+            with self.subTest(port=port):
+                item = ProviderProfile(
+                    name="valid-port",
+                    protocol=ProviderProtocol.OPENAI_CHAT,
+                    base_url=f"https://example.test:{port}/v1",
+                )
+                self.assertEqual(item.base_url, f"https://example.test:{port}/v1")
+
     def test_encryption_key_is_private_and_corruption_is_reported(self):
         item = profile()
         self.repo.save_profile(item, credentials=ProviderCredentials(api_key="secret"))
