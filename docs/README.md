@@ -29,8 +29,8 @@ bot/
 │   ├── PRD-00.md
 │   ├── PRD-01.md
 │   ├── PRD-02.md
-│   ├── README.md
-└── UI.html
+│   └── README.md
+├── UI.html
 └── python/
     ├── requirements-lock.txt
     ├── requirements-dev.txt
