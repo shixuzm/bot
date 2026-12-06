@@ -6,8 +6,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from config_repo import ConfigRepository
-from models import ModelMeta, ProviderProfile, ProviderProtocol
+from bot.storage.config_repo import ConfigRepository
+from bot.domain.models import ModelMeta, ProviderProfile, ProviderProtocol
 from providers.credentials import ProviderCredentials
 
 
