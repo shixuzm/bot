@@ -3,7 +3,7 @@
 > **文档类型：** Product Requirements Document / 项目总需求与产品计划书  
 > **项目：** Bot — 本地多 Provider AI Agent 任务协作系统  
 > **当前仓库：** `shixuzm/bot`（私有仓库）  
-> **当前阶段基线：** PR-00、PR-1 已完成；PR-2 计划已整理、待开发；PR-2b 实验性实现待独立验收。  
+> **当前阶段基线：** PR-00、PR-1 已完成；PR-02.1 契约开发中，PR-2 整体待验收；PR-2b 实验性实现待独立验收。  
 > **状态：** V1 产品需求基线；不代表所有功能已经实现。  
 > **配套文档：** [PR-00 基础设定](PR-00-foundation.md) · [PR-01 骨架交付记录](PR-01-project-skeleton.md) · [PR-02 Provider 计划](PR-02-provider-plan.md) · [PR 路线图](PR-ROADMAP.md)。
 
@@ -142,13 +142,15 @@ V1 不做外部 IM 机器人、服务端多用户、支付/会员、虚拟 Key�
 - Profile 应支持自定义 Base URL、模型 ID、请求超时和自定义 Header。
 - 凭据通过凭据后端引用，不作为普通配置字段明文输出。
 - 一个 Provider Profile 可以关联多个模型；同一服务的不同协议入口可使用不同 Profile。
+- Profile 可选择默认模型；若填写，必须对应已配置的模型 ID。
 
 ### FR-02：统一模型调用
 
 - Agent 只依赖内部统一模型接口。
 - Provider Adapter 负责外部请求、响应、流式处理和错误映射。
 - 首期正式实现 OpenAI Chat Completions 兼容协议。
-- OpenAI Responses、Anthropic Messages、Gemini Native 在实现和独立测试前不可标记为可用。
+- 内部统一契约先提供默认 OpenAI Chat 请求、响应和流式事件归一化；其他协议由独立 Adapter 接入。
+- OpenAI Responses、Anthropic Messages、Gemini Native 在实现和独立测试前不可标记为可用，默认兼容层不做协议出站翻译或静默降级。
 - 模型目录接口为可选能力，不能阻止用户手动配置模型并发起调用。
 
 ### FR-03：模型目录与能力信息
@@ -309,7 +311,7 @@ DRAFT → PENDING_REVIEW → APPROVED → DISPATCHED
 | --- | --- | --- |
 | PR-00 | 产品定位、需求边界、分层、核心实体与长期决策 | 已完成 |
 | PR-1 | Python 骨架、依赖锁定、配置兜底、MCP 自检 | 已完成 |
-| PR-2 | Provider Profile/Protocol/Adapter/Registry/Factory、模型目录和能力解析 | 计划已整理，待开发 |
+| PR-2 | Provider Profile/Protocol/Adapter/Registry/Factory、模型目录和能力解析 | PR-02.1 契约开发中；整体 Provider 能力待验收 |
 | PR-2b | 本地加密配置、凭据后端、缓存 | 实验性实现存在，待独立验收 |
 | PR-3 | TaskPackage、状态机、人工审查闸门 | 待开发 |
 | PR-4 | 同进程串行 Worker 分发 | 待开发 |

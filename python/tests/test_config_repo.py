@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from config_repo import ConfigRepository
-from models import ProviderProfile, ProviderProtocol
+from models import ModelMeta, ProviderProfile, ProviderProtocol
 
 
 def profile(name="Provider", headers=None):
@@ -76,6 +76,22 @@ class ConfigRepositoryTests(unittest.TestCase):
                 protocol=ProviderProtocol.OPENAI_CHAT,
                 base_url="https://example.test",
                 models=[{"model_id": "same"}, {"model_id": "same"}],
+            )
+        valid_default = ProviderProfile(
+            name="default-model",
+            protocol=ProviderProtocol.OPENAI_CHAT,
+            base_url="https://example.test",
+            models=[ModelMeta(model_id="model-a")],
+            default_model_id="model-a",
+        )
+        self.assertEqual(valid_default.default_model_id, "model-a")
+        with self.assertRaises(ValueError):
+            ProviderProfile(
+                name="missing-default",
+                protocol=ProviderProtocol.OPENAI_CHAT,
+                base_url="https://example.test",
+                models=[ModelMeta(model_id="model-a")],
+                default_model_id="missing-model",
             )
 
     def test_encryption_key_is_private_and_corruption_is_reported(self):

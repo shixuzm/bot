@@ -1,0 +1,86 @@
+"""默认 OpenAI Chat 兼容契约归一化；不做未实现协议的出站翻译。"""
+from collections.abc import Mapping
+from typing import Any
+
+from pydantic import ValidationError
+
+from models import ProviderProtocol
+
+from providers.contracts import (
+    ChatMessage,
+    ChatRole,
+    ModelRequest,
+    ModelResponse,
+    ModelStreamEvent,
+)
+from providers.errors import InvalidConfigurationError, UnsupportedProtocolError
+
+DEFAULT_PROTOCOL = ProviderProtocol.OPENAI_CHAT
+
+
+def normalize_chat_role(value: str) -> ChatRole:
+    try:
+        return ChatRole(value)
+    except ValueError as exc:
+        raise InvalidConfigurationError(f"不支持的消息角色: {value}") from exc
+
+
+def normalize_message(raw: Mapping[str, Any]) -> ChatMessage:
+    role = raw.get("role")
+    content = raw.get("content")
+    if not isinstance(role, str) or not isinstance(content, str):
+        raise InvalidConfigurationError("消息必须包含字符串 role 和 content")
+    return ChatMessage(role=normalize_chat_role(role), content=content)
+
+
+def normalize_request(raw: Mapping[str, Any]) -> ModelRequest:
+    model_id = raw.get("model_id") or raw.get("model")
+    messages = raw.get("messages")
+    if not isinstance(model_id, str) or not model_id:
+        raise InvalidConfigurationError("请求必须包含非空 model_id 或 model")
+    if not isinstance(messages, list) or not messages:
+        raise InvalidConfigurationError("请求必须包含非空 messages 列表")
+
+    normalized_messages: list[ChatMessage] = []
+    for item in messages:
+        if not isinstance(item, Mapping):
+            raise InvalidConfigurationError("消息条目必须是字典")
+        normalized_messages.append(normalize_message(item))
+
+    try:
+        return ModelRequest(
+            model_id=model_id,
+            messages=normalized_messages,
+            temperature=raw.get("temperature"),
+            max_tokens=raw.get("max_tokens"),
+        )
+    except ValidationError as exc:
+        raise InvalidConfigurationError("模型请求契约格式无效") from exc
+
+
+def normalize_response(response: ModelResponse) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "model_id": response.model_id,
+        "content": response.content,
+        "finish_reason": response.finish_reason,
+    }
+    if response.usage is not None:
+        payload["usage"] = response.usage.model_dump(mode="json")
+    return payload
+
+
+def normalize_stream_event(event: ModelStreamEvent) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "type": event.type,
+        "text_delta": event.text_delta,
+    }
+    if event.usage is not None:
+        payload["usage"] = event.usage.model_dump(mode="json")
+    return payload
+
+
+def ensure_default_protocol(protocol: ProviderProtocol) -> None:
+    if protocol != DEFAULT_PROTOCOL:
+        raise UnsupportedProtocolError(
+            f"默认兼容接口仅支持 {DEFAULT_PROTOCOL.value}；{protocol.value} 需要独立 Adapter"
+        )

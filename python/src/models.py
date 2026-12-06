@@ -61,8 +61,10 @@ class ProviderProfile(BaseModel):
     name: str = Field(min_length=1)
     protocol: ProviderProtocol
     base_url: str = Field(min_length=1)
+    # 过渡内存字段：不落 Profile 元数据；运行时凭据由 ProviderCredentials 承载。
     headers: dict[str, str] = Field(default_factory=dict)
     models: list[ModelMeta] = Field(default_factory=list)
+    default_model_id: str | None = None
     enabled: bool = True
     notes: str | None = None
     created_at: datetime = Field(default_factory=utc_now)
@@ -102,9 +104,21 @@ class ProviderProfile(BaseModel):
             normalized[name] = value
         return normalized
 
+    @field_validator("default_model_id")
+    @classmethod
+    def normalize_default_model_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            return None
+        return value
+
     @model_validator(mode="after")
     def validate_model_ids(self) -> "ProviderProfile":
         ids = [model.model_id for model in self.models]
         if len(ids) != len(set(ids)):
             raise ValueError("同一个 Provider 中不能存在重复模型 ID")
+        if self.default_model_id and self.default_model_id not in set(ids):
+            raise ValueError("default_model_id 必须对应 Profile 已配置的模型")
         return self

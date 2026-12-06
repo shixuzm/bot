@@ -15,6 +15,7 @@ PRD 定义整个产品要解决的问题和验收目标；PR-00 记录长期架�
 ## 目录
 
 - `python/` — Python Agent 内核、依赖清单和源码
+- `python/src/providers/` — PR-02.1 内部契约包；不含网络传输、Registry、Factory 或厂商 SDK
 - `.env.example` — 高级用户命令行兜底模板；真实 `.env` 不提交版本库
 
 ## 自检入口
@@ -37,15 +38,21 @@ cd python && .venv/bin/python src/agent_mcp_check.py
 cd python && .venv/bin/python src/config_store_check.py
 ```
 
+Provider 契约自检：
+
+```bash
+cd python && .venv/bin/python src/provider_contract_check.py
+```
+
 ## 当前技术基线与状态
 
 - 首期语言：Python。
 - Agent 起步框架：pydantic-ai；其他框架按实际需求评估。
 - MCP：作为外部工具挂载通道。
 - PR-00、PR-1：已完成。
-- PR-2：计划已整理，待开发。
+- PR-2：PR-02.1 契约开发中；整体 Provider 能力待验收。
 - PR-2b：相关实验性代码存在，尚待独立正式验收。
 
 ## 开发规则
 
-按 [PR 路线图](PR-ROADMAP.md) 顺序推进。当前下一步为 PR-02.1；开始编码前先审查现有源码和 PR-2b 兼容性。正式开发只进入 `main`；不要求创建 GitHub PR。
+按 [PR 路线图](PR-ROADMAP.md) 顺序推进。当前为 PR-02.1 契约开发；Registry、Adapter、Factory、目录和能力解析在后续切片实现。正式开发只进入 `main`；不要求创建 GitHub PR。

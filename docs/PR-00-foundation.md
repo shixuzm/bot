@@ -70,7 +70,7 @@ V1 不包含：
 
 | 实体 | 说明 |
 | --- | --- |
-| ProviderProfile | 一个服务入口配置；可关联多个模型 |
+| ProviderProfile | 一个服务入口配置；可关联多个模型，并可选默认模型 |
 | ModelMeta | 模型 ID、展示名、上下文/输出限制、能力状态、来源和更新时间 |
 | QuotaStatus | 额度/余额状态、金额、货币、查询时间和错误状态 |
 | TaskPackage | 用户任务、Agent 草案、执行步骤、产物引用、审查与分派状态 |
@@ -163,7 +163,7 @@ WorkerAssignment 1 ── n AgentMessage
 | --- | --- | --- |
 | PR-00 | 产品基础设定与架构边界 | 已完成 |
 | PR-1 | Python 项目骨架与 MCP 自检 | 已完成 |
-| PR-2 | Provider 注册表与协议抽象 | 计划已整理，待开发 |
+| PR-2 | Provider 注册表与协议抽象 | PR-02.1 契约开发中，整体待验收 |
 | PR-2b | 本地加密配置与凭据存储 | 实验性实现存在，待独立验收 |
 | PR-3 | TaskPackage 与人工审查闸门 | 待开发 |
 | PR-4 | 同进程串行 Worker 分发 | 待开发 |

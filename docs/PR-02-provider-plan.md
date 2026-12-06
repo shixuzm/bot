@@ -1,6 +1,6 @@
 # PR-2：Provider 注册表与协议抽象实施计划
 
-> **状态：** 计划已整理，尚未完成 PR-2 实现、测试和验收。  
+> **状态：** PR-02.1 本地契约开发中；Registry、Adapter、Factory、模型目录和能力解析尚未实现、测试或验收。  
 > **前置基线：** PR-1 已完成。  
 > **相关独立阶段：** PR-2b 本地加密配置与凭据存储，实验性实现存在但尚待独立验收。  
 > **产品需求：** [项目总 PRD](PRD.md)。  
@@ -69,27 +69,29 @@ PR-2 完成后应具备：
 
 交付：
 
-- Provider Profile 和协议标识的边界定义。
+- Provider Profile、默认模型和协议标识的边界定义。
+- 运行时 `ProviderCredentials` 凭据契约；Profile 元数据不承载明文秘密。
 - Adapter 抽象接口。
 - 内部统一模型调用接口。
 - 普通响应与流式响应的统一契约。
+- 默认 OpenAI Chat 请求、响应和流式事件归一化；不接入其他协议出站翻译。
 - Model Metadata、Capability 状态和来源模型。
 - 统一异常类型、类型标注和接口文档。
 - 与现有 PR-1 临时配置及 PR-2b 凭据接口的兼容性映射。
 
 建议错误分类：
 
-- ProviderNotFound
-- UnsupportedProtocol
-- InvalidConfiguration
-- MissingCredential
+- ProviderNotFoundError
+- UnsupportedProtocolError
+- InvalidConfigurationError
+- MissingCredentialError
 - AuthenticationError
-- ConnectionError
-- RequestTimeout
-- ModelNotFound
+- ProviderConnectionError
+- RequestTimeoutError
+- ModelNotFoundError
 - ModelCatalogError
 - ProviderResponseError
-- StreamInterrupted
+- StreamInterruptedError
 
 验收：
 
@@ -97,15 +99,18 @@ PR-2 完成后应具备：
 - 核心接口具备完整类型标注和文档。
 - 无循环依赖。
 - 内部接口不暴露厂商 SDK 类型。
-- 敏感字段不会被普通模型序列化或日志意外输出。
+- 敏感字段不会被普通模型序列化、`repr` 或日志意外输出。
+- 默认模型 ID 必须对应 Profile 已配置模型；非法值在构造阶段拒绝。
+- 默认兼容层接受 OpenAI 风格 `model` 别名；非默认协议返回 `UnsupportedProtocolError`。
 - 普通响应和流式响应都有明确结束、错误和取消语义。
+- PR-02.1 不解析多模态消息部件、工具调用结构或其他协议专有事件。
 - 明确 PR-2b CredentialBackend 如何接入，不将存储实现耦合到 Adapter。
 
 ## 5. 实施切片与验收
 
 ### PR-2.1：统一接口定义
 
-先完成现有代码兼容性审查和接口契约设计，再进入实现。必须说明临时 `config.py`、当前 Profile/ModelMeta、CredentialBackend 与目标接口的映射及迁移边界。
+先完成现有代码兼容性审查和接口契约设计，再进入实现。必须说明临时 `config.py`、当前 Profile/ModelMeta、CredentialBackend 与目标接口的映射及迁移边界。PR-02.1 只落地内部契约、运行时凭据模型、默认模型校验和默认 OpenAI Chat 归一化；不含 HTTP Client、Registry、Factory、模型目录或未实现协议 Adapter。
 
 ### PR-2.2：Provider Registry
 
