@@ -125,6 +125,39 @@ class ConfigRepositoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.repo.get_api_key(item.id)
 
+    def test_external_backend_partial_write_rolls_back_new_credentials(self):
+        class FailingBackend:
+            def __init__(self):
+                self.values = {}
+                self.fail_headers = True
+
+            def get_secret(self, namespace, key):
+                return self.values.get((namespace, key), "")
+
+            def set_secret(self, namespace, key, value):
+                if key == "headers" and self.fail_headers:
+                    raise RuntimeError("simulated backend failure")
+                self.values[(namespace, key)] = value
+
+            def delete_secret(self, namespace, key):
+                self.values.pop((namespace, key), None)
+
+        backend = FailingBackend()
+        root = Path(self.temp.name)
+        repo = ConfigRepository(
+            config_path=root / "rollback-config",
+            cache_path=root / "rollback-cache",
+            credential_backend=backend,
+        )
+        item = profile("rollback")
+        with self.assertRaisesRegex(RuntimeError, "simulated backend failure"):
+            repo.save_profile(item, credentials=ProviderCredentials(
+                api_key="must-not-remain", headers={"X-Test": "header"}
+            ))
+        self.assertNotIn((item.id, "api_key"), backend.values)
+        self.assertNotIn((item.id, "headers"), backend.values)
+        self.assertIsNone(repo.get_profile(item.id))
+
     def test_injected_credential_backend_supports_write_and_delete(self):
         class MemoryBackend:
             def __init__(self):
