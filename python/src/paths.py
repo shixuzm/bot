@@ -1,15 +1,15 @@
-"""本地配置与缓存路径；跨系统目录由 platformdirs 解析。"""
-from pathlib import Path
+"""兼容旧导入路径；新代码请从 bot.storage.paths 导入。"""
+from bot.storage.paths import (
+    APP_NAME,
+    cache_dir,
+    config_dir,
+    fernet_key_file,
+    profiles_file,
+    remote_cache_dir,
+    secrets_file,
+)
 
-from platformdirs import PlatformDirs
-
-APP_NAME = "local-ai-bot"
-
-_dirs = PlatformDirs(appname=APP_NAME, appauthor=False, roaming=True)
-config_dir = Path(_dirs.user_config_dir)
-cache_dir = Path(_dirs.user_cache_dir)
-remote_cache_dir = cache_dir / "remote"
-
-profiles_file = config_dir / "profiles.json"
-secrets_file = config_dir / "secrets.json"
-fernet_key_file = config_dir / "fernet.key"
+__all__ = [
+    "APP_NAME", "cache_dir", "config_dir", "fernet_key_file",
+    "profiles_file", "remote_cache_dir", "secrets_file",
+]

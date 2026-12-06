@@ -18,44 +18,59 @@
 
 ```text
 bot/
-├── README.md                          # 根目录快速使用说明：环境、配置、自检与边界
-├── .github/
-│   └── workflows/
-│       └── python.yml                 # Python 自动化测试与边界检查
-├── .env.example                       # 本地开发环境变量示例（不含真实凭据）
-├── .gitignore                         # 忽略本地密钥、环境文件、缓存和构建产物
+├── README.md
+├── .github/workflows/python.yml
+├── .env.example
+├── .gitignore
 ├── docs/
-│   ├── PRD.md                         # 项目总计划书与阶段索引
-│   ├── PRD-00.md                      # 产品基础设定与架构边界
-│   ├── PRD-01.md                      # Python 项目骨架交付记录
-│   ├── PRD-02.md                      # Provider 接入与本地凭据存储实施计划
-│   ├── README.md                      # 文档入口、当前目录结构和自检说明
-│   └── local-ai-bot-ui-mockup.html    # 桌面应用界面参考稿（非正式应用实现）
+│   ├── PRD.md
+│   ├── PRD-00.md
+│   ├── PRD-01.md
+│   ├── PRD-02.md
+│   ├── README.md
+│   └── local-ai-bot-ui-mockup.html
 └── python/
-    ├── requirements-lock.txt          # 锁定的运行依赖
-    ├── requirements-dev.txt           # 开发与测试依赖
+    ├── requirements-lock.txt
+    ├── requirements-dev.txt
     ├── src/
-    │   ├── agent_mcp_check.py         # Agent 与 MCP 工具链路自检
-    │   ├── config.py                  # 早期环境变量配置读取
-    │   ├── config_repo.py             # Provider Profile 与凭据仓库
-    │   ├── config_store_check.py      # 本地配置/加密存储边界自检
-    │   ├── credential_backend.py      # 凭据后端抽象与加密文件实现
-    │   ├── hello_agent.py             # Agent 最小运行自检入口
-    │   ├── mcp_server_demo.py         # FastMCP 示例服务
-    │   ├── models.py                  # Provider Profile、模型元数据和能力模型
-    │   ├── paths.py                   # 跨平台配置与缓存路径
-    │   ├── provider_contract_check.py # Provider 契约边界自检
-    │   ├── secure_store.py            # Fernet 本机加密存储
+    │   ├── agent_mcp_check.py
+    │   ├── config.py
+    │   ├── config_repo.py              # 旧导入兼容入口
+    │   ├── config_store_check.py
+    │   ├── credential_backend.py      # 旧导入兼容入口
+    │   ├── hello_agent.py
+    │   ├── mcp_server_demo.py
+    │   ├── models.py                  # 旧导入兼容入口
+    │   ├── paths.py                   # 旧导入兼容入口
+    │   ├── provider_contract_check.py
+    │   ├── secure_store.py             # 旧导入兼容入口
+    │   ├── bot/
+    │   │   ├── __init__.py
+    │   │   ├── core/
+    │   │   │   ├── __init__.py
+    │   │   │   └── config/
+    │   │   │       ├── __init__.py
+    │   │   │       └── settings.py
+    │   │   ├── domain/
+    │   │   │   ├── __init__.py
+    │   │   │   └── models.py
+    │   │   └── storage/
+    │   │       ├── __init__.py
+    │   │       ├── config_repo.py
+    │   │       ├── credential_backend.py
+    │   │       ├── paths.py
+    │   │       └── secure_store.py
     │   └── providers/
-    │       ├── __init__.py            # Provider 契约包入口
-    │       ├── base.py                # ModelClient / ProviderAdapter 协议
-    │       ├── compat.py              # 默认 OpenAI Chat 兼容数据归一化
-    │       ├── contracts.py           # 请求、响应、流事件与生命周期契约
-    │       ├── credentials.py         # 与 Profile 分离的运行时凭据模型
-    │       └── errors.py              # Provider 内部统一异常类型
+    │       ├── __init__.py
+    │       ├── base.py
+    │       ├── compat.py
+    │       ├── contracts.py
+    │       ├── credentials.py
+    │       └── errors.py
     └── tests/
-        ├── test_config_repo.py        # Profile、凭据仓库与回滚测试
-        └── test_provider_contracts.py # Provider 请求和流事件契约测试
+        ├── test_config_repo.py
+        ├── test_provider_contracts.py
+        └── test_storage_imports.py
 ```
 
 ### 目录职责
@@ -64,11 +79,18 @@ bot/
 | --- | --- |
 | `.github/workflows/` | CI 工作流；当前运行单元测试和存储/Provider 边界检查 |
 | `docs/` | 产品需求、阶段计划、交付记录和界面参考资料 |
-| `python/src/` | Python Agent 内核及基础配置、存储和 Provider 契约源码 |
+| `python/src/` | Python Agent 入口、自检脚本及旧导入兼容入口 |
+| `python/src/bot/core/` | 应用级基础设施与环境配置 |
+| `python/src/bot/domain/` | 与外部服务和基础设施无关的领域模型 |
+| `python/src/bot/storage/` | Profile 仓库、凭据后端、本地加密与跨平台路径 |
 | `python/src/providers/` | Provider 统一接口、请求/响应契约、凭据类型和错误模型 |
 | `python/tests/` | 自动化单元测试 |
 | `python/requirements-lock.txt` | 运行依赖版本锁定 |
 | `python/requirements-dev.txt` | 开发辅助依赖；测试使用内置 unittest |
+
+### Storage 迁移与兼容入口
+
+存储正式实现位于 `python/src/bot/storage/`。根目录下的 `config_repo.py`、`credential_backend.py`、`secure_store.py` 和 `paths.py` 仅保留旧导入路径兼容转发；新代码应统一从 `bot.storage` 子模块导入。迁移不改变现有配置文件格式、数据目录、加密密钥位置或凭据回滚语义。
 
 ### 当前 Provider 实现边界
 
