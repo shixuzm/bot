@@ -1,24 +1,25 @@
-# AI Bot 开发环境
+# Bot 项目文档与开发入口
 
 ## 项目文档
 
-- [PR 路线图与状态总表](PR-ROADMAP.md) — PR 编号、依赖关系、开发顺序与当前进度的统一入口
-- [PR-00 基础设定与架构边界](PR-00-foundation.md)
-- [PR-01 Python 项目骨架](PR-01-project-skeleton.md)
-- [PR-02 Provider 注册表与协议抽象计划](PR-02-provider-plan.md)
+- [项目总计划书（PRD）](PRD.md) — 产品愿景、范围、功能/非功能需求、项目级验收与发布策略
+- [PR 路线图与状态总表](PR-ROADMAP.md) — 阶段依赖、状态、执行顺序和 Git 规则
+- [PR-00 基础设定与架构边界](PR-00-foundation.md) — 长期产品边界、架构和技术决策
+- [PR-01 Python 项目骨架交付记录](PR-01-project-skeleton.md) — PR-1 实际交付与验证记录
+- [PR-02 Provider 实施计划](PR-02-provider-plan.md) — Provider 接入层切片与验收标准
+
+## 文档分工
+
+PRD 定义整个产品要解决的问题和验收目标；PR-00 记录长期架构约束；PR-1 记录已经完成的骨架交付事实；PR-2 规划当前下一阶段的 Provider 接入实现。阶段状态以 PR-ROADMAP 为准。
 
 ## 目录
 
-- `python/` — Python Agent：虚拟环境 `.venv`、依赖清单 `requirements-lock.txt`、骨架 `src/`
-- `.env.example` — 高级用户命令行兜底模板；日常配置以本地加密配置文件为准，真实 `.env` 不提交版本库
+- `python/` — Python Agent 内核、依赖清单和源码
+- `.env.example` — 高级用户命令行兜底模板；真实 `.env` 不提交版本库
 
-## 已安装（Python venv）
+## 自检入口
 
-openai、anthropic、httpx、pydantic、pydantic-settings、pydantic-ai、mcp、fastapi、uvicorn、typer、rich、python-dotenv、jinja2、tenacity、aiohttp、websockets；框架备选：langchain、langchain-core、langchain-openai、crewai。
-
-## 自检
-
-Python：
+Python Agent 骨架：
 
 ```bash
 cd python && .venv/bin/python src/hello_agent.py
@@ -30,22 +31,21 @@ MCP 工具链路：
 cd python && .venv/bin/python src/agent_mcp_check.py
 ```
 
-本地配置与加密 Key：
+本地配置与加密存储自检：
 
 ```bash
 cd python && .venv/bin/python src/config_store_check.py
 ```
 
-## 框架选型
+## 当前技术基线与状态
 
-采用 **pydantic-ai** 起步：原生 MCPToolset，支持 stdio / Streamable HTTP / SSE；单 Agent + 本地工具链路最轻。多角色流水线需求出现后再评估 CrewAI。
+- 首期语言：Python。
+- Agent 起步框架：pydantic-ai；其他框架按实际需求评估。
+- MCP：作为外部工具挂载通道。
+- PR-00、PR-1：已完成。
+- PR-2：计划已整理，待开发。
+- PR-2b：相关实验性代码存在，尚待独立正式验收。
 
-## MCP 工具链路与本地配置现状
+## 开发规则
 
-- `python/src/mcp_server_demo.py` — 本地 FastMCP 示例服务（`add`、`multiply`）。
-- `python/src/agent_mcp_check.py` — in-process 客户端封装 MCPToolset，读取工具清单验证链路。
-- `python/src/models.py`、`paths.py`、`secure_store.py`、`credential_backend.py`、`config_repo.py` — 当前包含 PR-2b 相关实验性本地 Profile、模型元数据、Fernet Key 与请求头加密、凭据后端抽象和远程响应缓存；尚待独立正式验收。
-
-## 开发入口
-
-按 [PR 路线图](PR-ROADMAP.md) 的顺序推进。当前下一步为 PR-02.1；PR-02b 实验性实现不视为已验收。
+按 [PR 路线图](PR-ROADMAP.md) 顺序推进。当前下一步为 PR-02.1；开始编码前先审查现有源码和 PR-2b 兼容性。正式开发只进入 `main`；不要求创建 GitHub PR。
