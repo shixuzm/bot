@@ -70,9 +70,12 @@ bot/
     │       ├── credentials.py
     │       └── errors.py
     └── tests/
-        ├── test_config_repo.py
-        ├── test_provider_contracts.py
-        └── test_storage_imports.py
+        ├── __init__.py
+        └── unit/
+            ├── __init__.py
+            ├── test_config_repo.py
+            ├── test_provider_contracts.py
+            └── test_storage_imports.py
 ```
 
 ### 目录职责
@@ -87,7 +90,7 @@ bot/
 | `python/src/bot/domain/` | 与外部服务和基础设施无关的领域模型 |
 | `python/src/bot/storage/` | Profile 仓库、凭据后端、本地加密与跨平台路径 |
 | `python/src/providers/` | Provider 统一接口、请求/响应契约、凭据类型和错误模型 |
-| `python/tests/` | 自动化单元测试 |
+| `python/tests/unit/` | 自动化单元测试；按测试类型分组 |
 | `python/requirements-lock.txt` | 运行依赖版本锁定 |
 | `python/requirements-dev.txt` | 开发辅助依赖；测试使用内置 unittest |
 
@@ -136,7 +139,7 @@ cd python && PYTHONPATH=src .venv/bin/python scripts/checks/provider_contract_ch
 单元测试：
 
 ```bash
-cd python && python -m unittest discover -s tests -v
+cd python && python -m unittest discover -s tests -t . -v
 ```
 
 ## 当前技术基线与状态
