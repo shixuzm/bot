@@ -100,6 +100,7 @@ class ConfigRepository:
     def delete_profile(self, profile_id):
         self._ensure_config_dir()
         with self._locked():
+            self._recover_transaction()
             metadata = self._read_json(self.profiles_file, [])
             secrets = self._read_json(self.secrets_file, {})
             if not isinstance(metadata, list) or not isinstance(secrets, dict):
