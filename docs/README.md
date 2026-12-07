@@ -32,6 +32,7 @@ bot/
 │   └── README.md
 ├── UI.html
 └── python/
+    ├── requirements.in
     ├── requirements-lock.txt
     ├── requirements-dev.txt
     ├── scripts/
@@ -88,8 +89,9 @@ bot/
 | `python/src/bot/storage/` | Profile 仓库、凭据后端、本地加密与跨平台路径 |
 | `python/src/providers/` | Provider 统一接口、请求/响应契约、凭据类型和错误模型 |
 | `python/tests/unit/` | 自动化单元测试；按测试类型分组 |
-| `python/requirements-lock.txt` | 运行依赖版本锁定 |
-| `python/requirements-dev.txt` | 开发辅助依赖；测试使用内置 unittest |
+| `python/requirements.in` | 直接运行依赖声明；保持依赖范围与实际代码用途一致 |
+| `python/requirements-lock.txt` | 由 pip-tools 生成的完整运行依赖锁定；CI 会校验锁文件并安装此文件 |
+| `python/requirements-dev.txt` | 开发辅助依赖说明；测试使用内置 unittest |
 
 ### 标准包入口与旧文件清理
 
