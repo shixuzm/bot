@@ -43,7 +43,7 @@
 - **仓库状态：** 本次未确认存在可直接复用的官方 Grok Bot 开源实现；不得将名称相似的第三方仓库视为 xAI 官方源码。
 - **名称辨析：** [OpenSuperBot](https://github.com/wolfqing/OpenSuperBot) 的当前 README 明确写明其 Formerly OpenGrokBot；这里的 OpenGrokBot 是 OpenSuperBot 的历史项目名称，不等于 xAI Grok，也不应重复统计为另一个独立参考仓库。
 - **参考等级：** C（产品形态参考）。
-- **已知产品方向：** 常驻 AI teammate、云端计算机、浏览器/文件/终端操作、任务交接、持久记忆和审批机制。
+- **本轮证据边界：** 尚未取得足以确认用户所指具体 Grok Bot 产品/仓库的唯一官方来源；因此不再把常驻 AI teammate、独立计算机、Gateway 或审批等 OpenSuperBot 的功能归到 xAI Grok 名下。需要以用户给出的准确链接或官方产品资料为准。
 - **对 Bot 的启发：**
   - 将“对话”与“可持续执行的任务”分离。
   - 任务需要有状态、运行记录、结果工件和可恢复历史。
