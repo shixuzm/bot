@@ -367,7 +367,7 @@ python/
 - 对重复终态、终态后数据、畸形 JSON 和超大事件执行确定的错误策略。
 - 消费者取消时必须关闭响应流并释放连接；取消语义继续传播为 asyncio.CancelledError。
 - 若服务端返回 usage，按契约发出 usage 事件；缺失用量不得推算。
-- 流事件必须遵守 4.1 的唯一 start、唯一 terminal 和终态后禁止继续发事件规则。
+- 流事件必须遵守 5.1 的唯一 start、唯一 terminal 和终态后禁止继续发事件规则。
 
 ### 12.4 重试与幂等边界
 
@@ -467,8 +467,9 @@ ResolvedModel（固定目标、模型映射与执行句柄）
 PydanticAI Agent Runtime 持有并复用
         ↓
 后续每次生成请求（不重新选择 Route）
-        ├── Built-in Provider Adapter → 固定 Provider 目标
-        └── Gateway Adapter → 固定 External Gateway 目标
+        ├── 同一协议 Adapter → 固定 Provider 目标
+        └── 同一协议 Adapter → 固定 Gateway 目标
+            （仅协议/语义不同时才使用专用 Gateway Adapter）
 ```
 
 注意：固定的是路由目标和解析配置，不是只建立一次网络连接。每次模型生成仍会向该固定目标发起网络请求。
@@ -481,8 +482,8 @@ PydanticAI Agent Runtime 持有并复用
 | GatewayProfile | 描述外部网关地址、公开 API 协议、认证引用和网关侧模型映射 | 不保存凭据明文；不等同于具体模型 Provider |
 | Route | 将 Agent/模型选择绑定到一个明确目标与模型标识 | V1 不隐式多目标切换 |
 | ModelRouter | 验证并解析 Route，选择一个确定目标，产生可审计决策 | V1 不做自动负载均衡、故障转移或模型降级 |
-| ProviderAdapter | 直连 Provider 的协议转换、HTTP/SSE 和错误归一化 | 不选择 Agent 或审批策略 |
-| GatewayAdapter | 连接外部网关公开 API，并映射内部统一契约 | 不依赖网关私有数据库或内部实现 |
+| ProviderAdapter / ProtocolAdapter | 按协议处理请求、HTTP/SSE、响应和错误；OpenAI-compatible 协议可同时用于直连与 Gateway | 不选择路由目标、Agent 或审批策略 |
+| Gateway-specific Adapter（可选） | 仅处理与已支持协议存在实质差异的网关 API | 不为相同 OpenAI-compatible 语义复制一套解析实现 |
 
 具体 DTO 名称可在实现前按现有代码审查确定；不得为追求表格命名而提前创建重复实体。
 
