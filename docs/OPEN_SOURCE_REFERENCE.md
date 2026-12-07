@@ -37,21 +37,13 @@
 
 ## 2. 用户此前指定或确认的项目
 
-### 2.1 Grok Bot（xAI 产品，非 OpenGrokBot）
+### 2.1 Grok Bot（名称待确认）
 
-- **项目/来源：** xAI 的 Grok 产品及其公开产品介绍。
-- **仓库状态：** 本次未确认存在可直接复用的官方 Grok Bot 开源实现；不得将名称相似的第三方仓库视为 xAI 官方源码。
-- **名称辨析：** [OpenSuperBot](https://github.com/wolfqing/OpenSuperBot) 的当前 README 明确写明其 Formerly OpenGrokBot；这里的 OpenGrokBot 是 OpenSuperBot 的历史项目名称，不等于 xAI Grok，也不应重复统计为另一个独立参考仓库。
-- **参考等级：** C（产品形态参考）。
-- **本轮证据边界：** 尚未取得足以确认用户所指具体 Grok Bot 产品/仓库的唯一官方来源；因此不再把常驻 AI teammate、独立计算机、Gateway 或审批等 OpenSuperBot 的功能归到 xAI Grok 名下。需要以用户给出的准确链接或官方产品资料为准。
-- **对 Bot 的启发：**
-  - 将“对话”与“可持续执行的任务”分离。
-  - 任务需要有状态、运行记录、结果工件和可恢复历史。
-  - 高影响操作应有明确审批和授权记录。
-  - 多种工具入口应由同一个任务/权限控制面管理。
-- **建议映射：** PRD-03 任务模型；PRD-04 Worker；PRD-04.5 执行安全；PRD-06 Artifact；PRD-06.5 工作台。
-- **不应照搬：** 云端 VM、常驻代理和完整多渠道产品形态不属于 Bot V1 的必要条件。
-- **后续核验：** 若出现官方 SDK 或开放协议，单独评估公开 API；不得依赖非公开接口。
+- **用户提供名称：** Grok Bot。
+- **身份核验：** 当前未取得唯一官方仓库或足以确认具体产品的官方链接，暂不将其等同于 xAI Grok，也不将其等同于 OpenGrokBot。
+- **相关名称排除：** [OpenSuperBot](https://github.com/wolfqing/OpenSuperBot) 的 README 明确写明 Formerly OpenGrokBot；这是 OpenSuperBot 的历史名称。除非用户确认，否则不能据此推断用户所说的 Grok Bot 就是 OpenGrokBot。
+- **参考等级：** U（具体目标待确认）。
+- **处理原则：** 不引用未经确认的功能、架构、许可证或产品能力；收到准确仓库 URL/官方产品链接后，再单独核对并决定是否纳入参考。
 
 ### 2.2 Hermes Studio
 
