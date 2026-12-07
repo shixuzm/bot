@@ -1,7 +1,7 @@
 # PRD-00：产品基础设定与架构边界
 
 > **文档定位：** 项目长期基础约束与架构决策记录。  
-> **状态：** 已完成。  
+> **状态：** 基础架构基线已完成；2026-12-08 增补混合模型路由决策，相关 Provider 实施细节见 PRD-02。  
 > **上位需求：** [项目总 PRD](PRD.md)。  
 > **阶段路线：** [项目阶段索引](PRD.md)。
 
@@ -43,7 +43,7 @@ V1 不包含：
 
 - 微信、Telegram、Discord 等外部 IM 机器人接入。
 - 服务端多用户、远程账号体系、支付或会员系统。
-- 虚拟 Key、Key 池、网关转发、限流、熔断、负载均衡和自动故障转移。
+- 虚拟 Key、Key 池、面向第三方的独立公共模型网关服务、限流、熔断、负载均衡和自动故障转移。Bot 内部基础模型路由与可选外部网关接入属于 V1 范围，不属于此处所称的网关转发治理功能。
 - 后台定时额度轮询、Token 成本看板和缓存命中率统计。
 - Worker 自动重试、自动模型降级。
 - 首轮 Worker 并发互通；该能力在内部群聊阶段评估。
@@ -55,8 +55,9 @@ V1 不包含：
 
 | 层 | 职责 | 边界 |
 | --- | --- | --- |
-| Provider 接入层 | Profile、协议、Adapter、Registry、Factory、模型目录和能力解析 | 不承载 Agent 任务逻辑 |
-| Agent 内核 | 会话、统一模型调用、MCP 工具挂载 | 不直接判断厂商协议或读取凭据明文 |
+| Agent Runtime | PydanticAI Agent 生命周期、会话与 MCP 工具挂载 | 只依赖 Bot 统一模型调用入口，不直接选择 Provider 或读取凭据明文 |
+| 模型路由层 | 统一模型入口、Route/Profile 绑定、路由决策与路由结果 | 不实现厂商协议细节；不承担任务/审批逻辑 |
+| Provider/Gateway 接入层 | 内置 Provider Adapter、外部 Gateway Adapter、Registry/Factory、模型目录和能力解析 | Provider 直连与 Gateway 转接明确区分；不承载 Agent 任务逻辑 |
 | 审查闸门 | TaskPackage 状态机、批准/驳回和审查记录 | 未批准任务不得分发 |
 | 分发层 | Worker 接口、指派、状态和结果回收 | 执行后端可替换 |
 | 群聊模块 | Worker 消息契约、广播、认领和会话日志 | 属于 Bot 内部功能，不是外部 IM |
@@ -312,3 +313,17 @@ PRD-02 内部的 Provider 接入与本地凭据存储需分别审查；实验性
 7. **保持 V1 最小化：** 不因参考项目提前引入 Node Runtime、插件 API、定时任务平台、Webhook 总线、分布式队列或第二套 Agent Runtime。
 
 详细领域对象、状态机和验收要求分别见 [PRD-03](PRD-03.md) 与 [PRD-04](PRD-04.md)。本节是长期架构约束，不表示对应功能已实现。
+
+
+## 12.10 混合模型转接路由决策（2026-12-08）
+
+Bot 采用**自有统一模型路由接口 + 内置 Provider 路由 + 可选外部模型网关**。本节为 PRD-00 的长期架构决策，具体切片和验收见 [PRD-02](PRD-02.md)。
+
+1. **统一入口：** Agent Runtime 只通过 Bot 稳定的模型调用入口发起请求，不直接依赖具体 Provider、Gateway 或凭据后端。
+2. **内置路由优先：** Bot 内置 Provider Route 是默认实现；V1 不依赖外部网关服务也必须能够运行。
+3. **外部网关可选：** 用户可显式配置外部 Gateway Route，将请求转发到 LiteLLM Proxy 或其他经验证的兼容网关。网关不是必须安装的依赖。
+4. **职责区分：** Model Router 负责路由选择；Provider Adapter 负责直连模型服务的协议适配；Gateway Adapter 负责调用外部网关公开 API。不得把 Provider 与 Gateway 混成同一种配置实体。
+5. **单一 Agent Runtime 路径：** 当前仍采用 Python + PydanticAI。此前 PydanticAI 原生 OpenAI-compatible 接入方案 A 的选择，属于 Agent Runtime 与模型接口的集成决策；混合路由属于模型请求的目标路由架构，两者并不冲突。最终集成路径仍须通过 PRD-02 Spike 验证。
+6. **V1 路由能力：** 显式 Route/Profile 绑定、确定性选择、内置直连、外部网关连接、稳定错误、能力校验和脱敏观测。未配置或失败时不得静默切换模型。
+7. **后置治理：** 自动故障切换、负载均衡、熔断、自动模型降级、虚拟 Key/Key 池和独立公共 API 部署均需后续 ADR 与独立验收，不纳入 V1。
+8. **接口兼容：** 内部继续使用 Bot 自有版本化契约；外部优先 HTTP/JSON/SSE 与 OpenAI-compatible API，但必须明确协议子集和能力差异。不得将 PydanticAI、厂商 SDK 或特定网关私有类型泄漏到领域契约。
