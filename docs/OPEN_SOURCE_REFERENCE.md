@@ -37,10 +37,11 @@
 
 ## 2. 用户此前指定或确认的项目
 
-### 2.1 Grok Bot
+### 2.1 Grok Bot（xAI 产品，非 OpenGrokBot）
 
-- **项目/来源：** xAI Grok Bot 产品形态与公开介绍。
-- **仓库状态：** 未确认存在可直接复用的官方开源代码仓库；不能将社区替代项目等同于官方实现。
+- **项目/来源：** xAI 的 Grok 产品及其公开产品介绍。
+- **仓库状态：** 本次未确认存在可直接复用的官方 Grok Bot 开源实现；不得将名称相似的第三方仓库视为 xAI 官方源码。
+- **名称辨析：** [OpenSuperBot](https://github.com/wolfqing/OpenSuperBot) 的当前 README 明确写明其 Formerly OpenGrokBot；这里的 OpenGrokBot 是 OpenSuperBot 的历史项目名称，不等于 xAI Grok，也不应重复统计为另一个独立参考仓库。
 - **参考等级：** C（产品形态参考）。
 - **已知产品方向：** 常驻 AI teammate、云端计算机、浏览器/文件/终端操作、任务交接、持久记忆和审批机制。
 - **对 Bot 的启发：**
@@ -55,7 +56,7 @@
 ### 2.2 Hermes Studio
 
 - **项目：** [JPeetz/Hermes-Studio](https://github.com/JPeetz/Hermes-Studio)
-- **已知许可信息：** 仓库 README 声明 MIT；其上游运行时及随附组件许可仍须独立核验。
+- **已核对许可信息：** 根目录 LICENSE 为 MIT，版权说明包含 JPeetz 及原始 hermes-workspace 部分内容的归属；上游 Hermes Agent、依赖和各组件许可仍须分别核验。
 - **参考等级：** B。
 - **已知设计方向：** Web Dashboard、Agent Gateway、聊天、记忆、Skills、Terminal、Approvals、MCP、多 Agent、Cron、SSE 实时状态和任务看板。
 - **对 Bot 的启发：**
@@ -120,7 +121,8 @@
 - **项目：** [earthtojake/text-to-cad](https://github.com/earthtojake/text-to-cad)
 - **已知许可信息：** 仓库声明 MIT；CAD 引擎、模型和外部工具许可需单独核验。
 - **参考等级：** B。
-- **已知设计方向：** 以 Agent Skill、CLI 和独立专业工具组合完成 CAD 生成，并可被不同 Agent/Harness 调用。
+- **已核对结构：** 仓库是多包工作区，包含 packages/core、packages/ui、apps/web、apps/mcp、apps/docs、apps/api 等；根 pyproject.toml 明确说明工作区本身不是发布包，Skill/插件发布采用文件 allowlist。不能把整个仓库简化为单一 Skill。
+- **已知设计方向：** 以 Skill、CLI、MCP/API 与独立专业工具组合完成 CAD 生成，并可被不同 Agent/Harness 调用。
 - **对 Bot 的启发：**
   - 专业能力应通过稳定 Skill/Tool 契约暴露。
   - 工具应能脱离某个特定 Agent 独立运行和测试。
@@ -200,7 +202,7 @@
   - 核心服务应依赖接口而非具体插件实现。
 - **建议映射：** PRD-00 插件 SDK；PRD-04 事件/Worker；未来能力注册中心。
 - **不应照搬：** 不因其插件架构而迁移到 Node/Cordis；不将其安全说明当作生产级隔离保证。
-- **安全边界：** 审批与沙箱不能保证隔离；执行不可信代码时应采用最小权限、独立环境、凭据隔离和备份。
+- **安全边界（已对照 SAFETY.md）：** 项目明确为 experimental developer preview，未经安全审计；可执行模型生成代码/命令、加载第三方插件并访问其可见的网络、进程、凭据和文件。审批、权限控制和沙箱只能降低风险，不能保证隔离。应使用最小权限、一次性 VM/容器/专用环境、凭据隔离和备份。
 - **后续源码审查：** Plugin API、事件类型、effect 清理、运行时权限、进程边界和官方安全公告。
 
 ### 2.11 MindCenter
@@ -221,7 +223,9 @@
 - **项目：** [wolfqing/OpenSuperBot](https://github.com/wolfqing/OpenSuperBot)
 - **已知许可信息：** README 声明 MIT；须进一步核验所有子目录和依赖。
 - **参考等级：** B。
-- **已知设计方向：** 自托管多 Bot、每个 Bot 独立工作目录/计算环境、Gateway 协调、可选容器隔离、凭据留在浏览器 Profile。
+- **名称与定位：** 当前项目名为 OpenSuperBot，README 明确注明 Formerly OpenGrokBot；不要将旧名重复列为独立项目。
+- **已知设计方向：** 自托管常驻 AI teammates、Gateway、Web UI/live stream、各 Bot 工作区/计算机，以及本地凭据控制。部署文档描述 Gateway 单进程/单端口；Docker 计算机是按需使用，不应将“每个 Bot 默认容器隔离”写成事实。
+- **安全文档已核对：** docs/security.md 明确区分 Gateway 代码强制执行的安全边界与用户责任，包括 API/live stream 认证、Origin 校验、默认监听地址、Bot 无法自行批准 hold，以及限定目标的长期审批规则。自托管并不自动解决 Prompt Injection。
 - **对 Bot 的启发：**
   - Agent Profile 与工作区应分离建模。
   - 每个 Worker 的文件范围、凭据和运行环境需要明确归属。
@@ -348,3 +352,39 @@ Bot 应拥有并维护自己的版本化接口，至少包括：
 当前推荐路线仍是 Python + PydanticAI + Bot 自有版本化领域契约 + MCP 优先的工具互操作。其他项目只按真实需求借鉴或通过独立 PoC 评估。
 
 **状态说明：** 本文件已整理项目层面的初步参考内容；逐项目源码级解析、许可证完整审计和依赖引入决策仍待后续完成。文件中的候选能力不代表 Bot 已实现。
+
+---
+
+## 8. 对照上游仓库的版本与证据快照（2026-12-08）
+
+> 下表固定本轮实际读取的上游提交，便于后续复查。Commit SHA 是本轮查询到的仓库最新提交标识，不代表已经逐文件完成源码审计。许可证栏只表示已读取根目录 LICENSE 的情况，不覆盖第三方依赖、子目录独立许可、素材/模型/数据许可。
+
+| 项目 | 本轮核对的上游提交 | 根许可证/项目声明 | 本轮实际核对内容 | 当前判断 |
+| --- | --- | --- | --- | --- |
+| [OpenClaw](https://github.com/openclaw/openclaw) | [7b39e11](https://github.com/openclaw/openclaw/commit/7b39e11a964415a6f84e402c2817bdb7ace19906) | 根 LICENSE 为 MIT；package.json 声明 MIT，Node 项目 | README、LICENSE、package.json | 可继续作为插件/Gateway 设计参考；需继续追踪 loader、registry、manifest 与测试代码 |
+| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) | [da0d984](https://github.com/deepseek-ai/deepseek-harness/commit/da0d9842537f4ce472691d53ad9467eaa5a0b0a8) | 根 LICENSE 为 MIT；package.json 声明 MIT | README、LICENSE、package.json、SAFETY.md | Developer Preview；未经安全审计，不得把 approval/sandbox 作为安全保证 |
+| [Omarchy AI](https://github.com/omribenami/Omarchy-AI) | [cdd5501](https://github.com/omribenami/Omarchy-AI/commit/cdd5501a39f211a5d21d4d2bedf350ca13a0c7f1) | 根 LICENSE 为 MIT；Python >=3.12 | README、LICENSE、pyproject.toml | pre-alpha；依赖包含 Git 固定来源项目，需额外审查供应链、平台绑定和依赖许可 |
+| [Hermes Studio](https://github.com/JPeetz/Hermes-Studio) | [356b3d5](https://github.com/JPeetz/Hermes-Studio/commit/356b3d5968958c32fd13987757fe99fe4a91c131) | 根 LICENSE 为 MIT，含原始 hermes-workspace 部分内容版权归属；package.json 为 MIT | README、LICENSE、package.json、CHANGELOG.md | Web UI 项目；Conductor V2 已转为对上游 Gateway Conductor 的适配移植，需追踪上游来源与差异 |
+| [OpenSuperBot（原 OpenGrokBot）](https://github.com/wolfqing/OpenSuperBot) | [5810ddc](https://github.com/wolfqing/OpenSuperBot/commit/5810ddc2973002bd43e2a064a4a7e425f2381210) | 根 LICENSE 为 MIT；package.json 声明 MIT | README、LICENSE、package.json、docs/always-on.md、docs/security.md | Gateway/always-on 与安全控制面参考；不能将可选 Docker 计算机误写为默认强隔离 |
+| [Text-to-CAD](https://github.com/earthtojake/text-to-cad) | [95b75d1](https://github.com/earthtojake/text-to-cad/commit/95b75d115f4df05d444c4db7a95de53ac5b5f7aa) | 根 LICENSE 为 MIT；文档子包 package.json 也声明 MIT | README、LICENSE、根 pyproject.toml、apps/docs/package.json | 多包工作区，Skill/插件发布有 allowlist；CAD 相关依赖和生成工件许可仍需专项核验 |
+| [OpenMAIC](https://github.com/THU-MAIC/OpenMAIC) | [eea56ba](https://github.com/THU-MAIC/OpenMAIC/commit/eea56ba2f28e1faa6ac280b0d48634ed093e1389) | 根 LICENSE 为 MIT；package.json 声明 MIT | README、LICENSE、package.json | 多 Agent 学习工作台；MIT 不自动覆盖外部模型、素材、服务和用户生成内容 |
+| [DeepSeek-Reasonix](https://github.com/esengine/DeepSeek-Reasonix) | [cd20bb5](https://github.com/esengine/DeepSeek-Reasonix/commit/cd20bb50be3b1eac5fad0648373a158c35767ae4) | 根 LICENSE 为 MIT | README、LICENSE | README 明确声明 2026-11-12 起停止维护，最终版本 v2.61.0；仅作历史样本 |
+
+### 8.1 名称和仓库归属修订
+
+- **xAI Grok：** 产品/服务层参考，未确认官方开源实现。
+- **OpenGrokBot：** OpenSuperBot README 标注的历史名称；归入 OpenSuperBot，不单独计数。
+- **OpenSuperBot：** 独立开源仓库 wolfqing/OpenSuperBot，MIT 根许可证。
+- **BinLiAI：** 本轮仍没有准确仓库 URL 或唯一仓库证据，继续标记 U（未定位）；不以相似名称替代。
+
+### 8.2 本轮审查边界
+
+本轮完成的是仓库身份、README、根许可证、主要项目清单/包清单和少量关键安全/变更文档的交叉核对。以下内容仍未完成：
+
+1. 所有项目的完整目录树与关键模块调用链追踪。
+2. 全量依赖锁文件、传递依赖、漏洞与许可证扫描。
+3. 每个项目的单元/集成/E2E 测试设计和实际运行结果。
+4. 所有子目录、嵌入组件、素材、模型、数据集的许可核验。
+5. 将参考实现逐项映射到 Bot 当前源码文件，并通过 Bot 自己的测试证明适配可行。
+
+因此，本文件中的“已核对”仅表示表格列出的具体文件已读取，不表示完成完整源码、安全或法律审计。
