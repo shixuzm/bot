@@ -764,3 +764,40 @@ V1 交付前至少满足：
 - 授权一致性：工具描述、Token scope、服务端角色和 Bot Policy 不一致时必须拒绝或明确提示，不得静默扩大权限。
 
 以上内容仅新增参考与未来设计/验收方向，不代表 Bot 已实现群聊协作、外部 Pachca 集成或契约生成流水线。
+
+
+### 16.12 Agent Autoloop：事件驱动任务循环与人工恢复（2026-12-08）
+
+参考仓库：[KKKKhazix/agent-autoloop](https://github.com/KKKKhazix/agent-autoloop)。其 README、协议文档、SECURITY.md 与根 LICENSE 已初步检查；根 LICENSE 为 MIT。该项目只作为设计参考，不是 Bot 的运行时依赖，也不表示 Bot 已实现对应能力。
+
+#### 吸收的架构原则
+
+- **事件驱动：** 外部事件、定时事件、到期复查和人工回答统一进入版本化事件通道；事件正文不能决定 Agent、工作区、命令或权限。
+- **长期事项与短执行轮次分离：** Task/事项持续存在，单次 Agent Run 有明确开始、回执和结束；需要等待人工决定时结束当前进程，收到回答事件后恢复任务。
+- **插件化接入：** Event Source、Agent Launcher、Notification Channel 和 Delivery Adapter 采用独立窄接口；内部领域模型不依赖某个 CLI、SDK 或消息平台。
+- **规则驱动调度：** Agent、工作目录、Skill、模型和执行策略从可信配置解析；外部事件仅提供待处理资料。
+- **可恢复与可审计：** 每轮回执、人工决定、状态变化和交付结果均持久化并关联 Task/Run/Approval/Artifact ID。
+
+#### 对 PRD 阶段的补充
+
+| 阶段 | 新增要求 |
+| --- | --- |
+| PRD-00 | 定义版本化 Event Envelope、可信规则与不可信事件内容边界；事件源、Agent、通知和交付均可替换 |
+| PRD-03 | 事项与 Run 分离；Approval 绑定精确 TaskPackage 版本、动作摘要、用户身份、有效期和一次性 nonce |
+| PRD-04 | Agent 每轮使用有界进程；等待人工决定时退出；恢复前核验步骤状态、幂等键和未知外部副作用 |
+| PRD-05 | 通知渠道只负责传递卡片与回答事件，不授予权限；回答需验证身份、任务归属和有效期 |
+| PRD-06 | CI、PR 审查、合并、发布和部署核验作为受 Policy 约束的独立交付步骤，保存可验证证据 |
+
+#### 安全边界（不得照搬其简化做法）
+
+1. Prompt 中的 `askFirst` 或 Skill 规则不是强制授权边界；Bot 必须在 Policy/Executor 端重新校验权限和审批。
+2. 插件加载前校验来源、版本、manifest、依赖、路径与权限；不可信 Native Plugin 不得在持有主凭据的核心进程中执行。
+3. 卡片链接不能单独成为敏感操作授权；采用短时效、可撤销 Token，并验证用户身份、任务归属、审批范围和一次性使用状态。
+4. Worker 必须限制工作区、文件访问、网络、环境变量、凭据、资源和进程生命周期；同一系统账号不能视为强隔离。
+5. Issue、Webhook、网页、消息和 Agent 回执均视为不可信输入，不能改变执行规则或扩大权限。
+
+#### 采用决策
+
+Bot 继续采用 Python + PydanticAI、SQLite 和自有 TaskPackage/Policy/Approval/Worker 契约；不引入 Agent Autoloop 的 Node Runtime、插件 API、规则格式或数据库模型。本轮只新增设计与验收要求，不复制代码、不增加依赖，不改变当前 PRD-02.1 的开发状态。
+
+完整参考记录见 [开源项目调研与复用决策](OPEN_SOURCE_RESEARCH.md) 第 7 节。
