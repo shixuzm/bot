@@ -445,3 +445,48 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 - 插件 manifest、远程模型目录、Agent Card、工具描述和外部事件均视为不可信输入；校验长度、Schema、路径、URL、权限和签名/来源后再使用。
 - 新增依赖必须记录固定版本、许可证、依赖树、运行成本、数据流、安全威胁、替代方案和移除策略；没有明确收益时只记录架构参考，不加依赖。
 - 本节记录的是检索与设计候选，不代表 Bot 已实现这些能力或已经通过对应测试。
+
+
+## 9.8 新一轮全网开源仓库检索（2026-12-08）
+
+> 本轮针对 Agent 工程、插件市场、Gateway、沙箱、持久工作流、长期记忆、浏览器自动化和可观测性补充检索。以下结论来自本轮实际读取的仓库 README 与根 LICENSE；不是完整源码审计。表中 SHA 为读取文件的 Git Blob SHA，不是 commit SHA，不应用作版本锁定。
+
+| 项目 | 仓库 | 本轮核对文件/证据 | 根许可证 | 参考价值与 Bot 决策 |
+| --- | --- | --- | --- | --- |
+| SemaClaw | [midea-ai/SemaClaw](https://github.com/midea-ai/SemaClaw) | README（blob ee6feba）、LICENSE（91f3f1f） | MIT | 四层插件、默认关闭的插件市场、PermissionBridge、DAG Teams、可复用 Workflow；优先做插件生命周期和审批源码分析，不迁移 Node Runtime |
+| DeepClaw | [shell-nlp/deepclaw](https://github.com/shell-nlp/deepclaw) | README（9da09a9）、LICENSE（f49a4e1） | Apache-2.0 | FastAPI、AG-UI、LangGraph checkpoint、知识库/技能/渠道和人工审批；作为一体化工作台对照，不替换 PydanticAI |
+| ContextForge | [IBM/mcp-context-forge](https://github.com/IBM/mcp-context-forge) | README（95668b0）、LICENSE（261eeb9） | Apache-2.0 | MCP/A2A/REST/gRPC 注册代理、治理、插件与 OpenTelemetry；未来 Gateway 候选，V1 不引入 |
+| E2B Runtime | [e2b-dev/runtime](https://github.com/e2b-dev/runtime) | README（da8a1e7）、LICENSE（ec47fef）、docs/ARCHITECTURE.md（b79480d） | Apache-2.0 | Firecracker microVM、快照恢复、控制面/数据面；作为 PRD-04.5 强隔离研究对象，不直接引入大型基础设施 |
+| Skyvern | [Skyvern-AI/skyvern](https://github.com/Skyvern-AI/skyvern) | README（e03edb1）、LICENSE（0ad25db） | AGPL-3.0 | LLM + 视觉驱动浏览器工作流；仅作浏览器工具架构参考，代码复用需专项评估 AGPL 义务 |
+| DBOS Transact Python | [dbos-inc/dbos-transact-py](https://github.com/dbos-inc/dbos-transact-py) | README（0673b0f）、LICENSE（fbfc96b） | MIT | Postgres 持久化工作流与队列；V1 SQLite 本地优先，不引入 Postgres 工作流服务 |
+| Hatchet | [hatchet-dev/hatchet](https://github.com/hatchet-dev/hatchet) | README（85e29a5）、LICENSE（29a2ac2） | MIT | 后台任务、Agent 工作流和持久调度；未来 Worker 扩展对照，V1 不增加分布式队列 |
+| Restate | [restatedev/restate](https://github.com/restatedev/restate) | README（6ef1566）、LICENSE（82a6833） | BSL 1.1 | Durable Execution 和恢复语义有参考价值；不能当作 MIT/Apache 宽松许可项目，代码复用前必须核验 BSL 使用授权 |
+| Mem0 | [mem0ai/mem0](https://github.com/mem0ai/mem0) | README（c71164f）、LICENSE（d20d510） | Apache-2.0 | 长期记忆提取、更新和检索；隐私、过期、冲突和删除策略未定前不接入 |
+| Letta Code | [letta-ai/letta-code](https://github.com/letta-ai/letta-code) | README（6b09e5e）、LICENSE（e72f5de） | Apache-2.0 | Stateful Agent、记忆块、MemFS、Skills、Subagents、Hooks 和权限；作为长时 Agent 研究对象，自修改和远程计算能力不进入 V1。旧仓库 letta-ai/letta README 指向此当前代码仓库 |
+| Graphiti | [getzep/graphiti](https://github.com/getzep/graphiti) | README（4e64c5b）、LICENSE（5feb0d9） | Apache-2.0 | 时序知识图谱、事实来源、增量更新和历史查询；未来可追溯记忆候选 |
+| Cognee | [topoteretes/cognee](https://github.com/topoteretes/cognee) | README（f59ba46）、LICENSE（fd57f68） | Apache-2.0 | 自托管 Agent 记忆与知识图谱；需审查图存储、模型和传递依赖成本 |
+| Opik | [comet-ml/opik](https://github.com/comet-ml/opik) | README（f5c7dd7）、LICENSE（97fbc6c） | Apache-2.0 | Agent tracing、LLM 评估、数据集和生产监控；先建立 Bot 自有 Trace/Event 契约，再评估是否采用 |
+
+### 9.8.1 本轮检索后的优先级
+
+1. **SemaClaw：** 插件分层、插件默认关闭、PermissionBridge、Workflow 与 DAG 执行边界。
+2. **DeepClaw：** AG-UI 事件、LangGraph checkpoint、审批挂点和一体化部署边界。
+3. **ContextForge：** MCP/A2A 网关注册、授权、插件和可观测性；只研究协议治理，不在 V1 部署网关。
+4. **E2B Runtime：** Firecracker microVM 架构、快照恢复、控制面/数据面与不可信代码威胁模型。
+5. **DBOS/Hatchet/Restate：** 对比持久执行、任务队列、恢复和幂等语义；不在当前 SQLite V1 同时引入。
+6. **Letta Code/Mem0/Graphiti/Cognee：** 分别分析 Agent 自管理记忆、记忆提取、时序知识图谱和知识图谱构建；先制定记忆数据治理策略。
+7. **Skyvern：** 浏览器自动化与视觉工作流；重点审查页面注入、域名限制、敏感动作审批和 AGPL 许可。
+8. **Opik：** Trace、评估和质量监控；优先提炼字段与测试方法，不部署完整观测平台。
+
+### 9.8.2 风险与限制
+
+- 本轮读取 README 与根 LICENSE，不代表已核对所有目录、依赖锁文件、传递依赖、漏洞、子组件和素材许可。
+- SemaClaw README 描述的功能需进一步对照源码、测试和发布版本；不得将 README 的能力列表直接当作安全保证。
+- DeepClaw 依赖 LangGraph、PostgreSQL/pgvector 等一体化技术栈，Bot 只抽取必要机制，不整体复制其部署形态。
+- E2B Runtime 是完整微虚拟机基础设施，不是可随手添加的 Python 沙箱依赖；其部署、内核、网络和运维成本需单独评估。
+- Skyvern 根 LICENSE 为 AGPL-3.0；Restate 根 LICENSE 为 BSL 1.1。两者均不得按 MIT/Apache-2.0 项目处理。
+- DBOS 的 Python README 明确以 Postgres 为基础；不符合当前 SQLite 本地 V1 的最小部署目标。
+- Letta Code 当前代码仓库以 README 明确指向 letta-ai/letta-code；旧 letta 仓库不应再作为主要源码审查入口。
+- Mem0、Letta Code、Graphiti、Cognee 不应被视为可互换的“记忆插件”；其数据模型、依赖、隐私与删除语义不同。
+- Opik 是完整观测/评估平台，当前只参考数据模型和评估方法，避免为 V1 引入额外服务。
+- 新增项目的源码级解析、固定 commit、测试运行、依赖扫描和文件级许可审计仍待完成。
