@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from pydantic import ValidationError
 
 from providers.compat import normalize_request, normalize_stream_event
+from providers.errors import InvalidConfigurationError
 from providers.contracts import (
     ChatMessage,
     ChatRole,
@@ -54,7 +55,7 @@ class ModelRequestTests(unittest.TestCase):
             ChatMessage(role="developer", content="hello")
 
     def test_compat_model_id_does_not_fall_back_when_explicitly_empty(self) -> None:
-        with self.assertRaises(Exception):
+        with self.assertRaises(InvalidConfigurationError):
             normalize_request({
                 "model_id": "",
                 "model": "fallback-model",
@@ -77,7 +78,7 @@ class CredentialContractTests(unittest.TestCase):
         from providers.credentials import ProviderCredentials
 
         for headers in (
-            {"X-Test": "safe\\r\\nInjected: yes"},
+            {"X-Test": "safe\r\nInjected: yes"},
             {"X-Test": "one", "x-test": "two"},
             {"Bad Name": "value"},
         ):
