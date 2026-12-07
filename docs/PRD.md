@@ -147,10 +147,10 @@ V1 不做外部 IM 机器人、服务端多用户、支付/会员、虚拟 Key�
 ### FR-02：统一模型调用
 
 - Agent Runtime 只依赖 Bot 统一模型调用接口，不直接依赖具体 Provider 或网关。
-- Model Router 根据显式路由配置选择内置 Provider Route 或 External Gateway Route；不得根据服务商名称隐式猜测。
+- Model Router 只在模型获取/解析阶段根据显式路由配置选择内置 Provider Route 或 External Gateway Route；解析成功后生成固定的 ResolvedModel（已解析模型）结果。后续对话轮次、工具调用后的续答和流式请求复用该结果，不在每次模型请求时重新选择路由；不得根据服务商名称隐式猜测。
 - Provider Adapter 负责直连模型服务的外部请求、响应、流式处理和错误映射；External Gateway Adapter 负责连接外部网关并映射其公开 API。
 - 内置路由是 V1 默认运行方式；外部网关是可选路由目标，不是 Bot 运行前置依赖。
-- 路由选择、Profile/凭据解析和协议适配彼此分层；Agent 不读取凭据明文。
+- 路由选择、Profile/凭据解析和协议适配彼此分层；Agent 不读取凭据明文。ResolvedModel 只保存稳定目标标识、模型映射及安全配置/凭据引用，不包含凭据明文；配置变更通过显式重新获取模型生效。
 - 首期正式实现 OpenAI Chat Completions 兼容协议。
 - 内部统一契约先提供默认 OpenAI Chat 请求、响应和流式事件归一化；其他协议由独立 Adapter 接入。
 - OpenAI Responses、Anthropic Messages、Gemini Native 在实现和独立测试前不可标记为可用，默认兼容层不做协议出站翻译或静默降级。
