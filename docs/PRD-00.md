@@ -57,7 +57,7 @@ V1 不包含：
 | --- | --- | --- |
 | Agent Runtime | PydanticAI Agent 生命周期、会话与 MCP 工具挂载 | 只依赖 Bot 统一模型调用入口，不直接选择 Provider 或读取凭据明文 |
 | 模型路由层 | 统一模型入口、Route/Profile 绑定、路由决策与路由结果 | 不实现厂商协议细节；不承担任务/审批逻辑 |
-| Provider/Gateway 接入层 | 内置 Provider Adapter、外部 Gateway Adapter、Registry/Factory、模型目录和能力解析 | Provider 直连与 Gateway 转接明确区分；不承载 Agent 任务逻辑 |
+| Provider/Gateway 接入层 | 按协议注册的 Adapter/Registry、Profile/Factory、模型目录和能力解析 | 直连 Provider 与同协议 Gateway 复用 Adapter；仅协议语义不同时使用专用 Adapter；不承载 Agent 任务逻辑 |
 | 审查闸门 | TaskPackage 状态机、批准/驳回和审查记录 | 未批准任务不得分发 |
 | 分发层 | Worker 接口、指派、状态和结果回收 | 执行后端可替换 |
 | 群聊模块 | Worker 消息契约、广播、认领和会话日志 | 属于 Bot 内部功能，不是外部 IM |
