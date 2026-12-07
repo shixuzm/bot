@@ -417,7 +417,7 @@ python/
 
 02.1 必须先审查现有契约，再确认稳定性等级；不得为了提前满足后续需求一次性加入未验证的工具调用、多模态或其他协议专有字段。
 
-### 11.8 PydanticAI 集成与 Provider 执行路径决策门
+### 11.9 PydanticAI 集成与 Provider 执行路径决策门
 
 当前 Bot 已有自有 ModelClient、ProviderAdapter 和统一请求/响应/流事件契约；Agent Runtime 已选 PydanticAI。为避免同时维护两套完整模型抽象，PRD-02.3 实现真实 HTTP Adapter 前必须完成一次最小集成 Spike。
 
