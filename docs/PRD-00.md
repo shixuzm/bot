@@ -299,7 +299,7 @@ PRD-02 内部的 Provider 接入与本地凭据存储需分别审查；实验性
 以上约束不改变单一 Agent Runtime、内核审批、SQLite 本地状态和外部协议 Adapter 边界。
 
 
-### 12.8 事件驱动任务与有限执行轮次（Agent Autoloop 参考，2026-12-08）
+### 12.9 事件驱动任务与有限执行轮次（Agent Autoloop 参考，2026-12-08）
 
 参考 Agent Autoloop 的事件驱动和人工回答恢复机制，但保持 Bot 自有领域契约和 V1 阶段边界：
 
