@@ -125,7 +125,7 @@ def check_default_compat() -> None:
     )
     error_payload = normalize_stream_event(error_event)
     assert error_payload["error_code"] == "provider_response_error"
-    assert error_payload["error_message"] == "upstream response failed"
+    assert error_payload["error_message"] == "模型服务返回无效响应"
 
     ensure_default_protocol(DEFAULT_PROTOCOL)
     for protocol in ProviderProtocol:
