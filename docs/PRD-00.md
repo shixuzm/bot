@@ -74,7 +74,8 @@ V1 不包含：
 | ModelMeta | 模型 ID、展示名、上下文/输出限制、能力状态、来源和更新时间 |
 | QuotaStatus | 额度/余额状态、金额、货币、查询时间和错误状态 |
 | TaskPackage | 用户任务、Agent 草案、执行步骤、产物引用、审查与分派状态 |
-| ReviewDecision | 对任务包的批准/驳回结论、备注和审查时间 |
+| TaskPackageVersion | TaskPackage 的不可变版本快照、版本号和内容摘要 |
+| ReviewDecision | 绑定具体 TaskPackageVersion 的批准/驳回结论、备注、审查者和审查时间 |
 | WorkerAssignment | 任务包到 Worker 的分派记录、状态、结果引用和错误 |
 | AgentMessage | 会话或 Worker 之间的消息记录；消息契约在 PRD-05 细化 |
 
@@ -83,10 +84,13 @@ V1 不包含：
 ```text
 ProviderProfile 1 ── n ModelMeta
 ProviderProfile 1 ── 1 QuotaStatus
-TaskPackage     1 ── 1 ReviewDecision
-TaskPackage     1 ── n WorkerAssignment
+TaskPackage     1 ── n TaskPackageVersion
+TaskPackageVersion 1 ── n ReviewDecision
+TaskPackageVersion 1 ── n WorkerAssignment
 WorkerAssignment 1 ── n AgentMessage
 ```
+
+ReviewDecision 必须绑定被审查的不可变版本及内容摘要；一次任务可因修改、驳回后重提或审批失效而产生多条审查记录。WorkerAssignment 必须引用实际执行的任务版本，不能只引用会变化的任务当前态。
 
 字段和状态枚举由对应实现阶段定义；本文件不提前锁死尚未验证的实现细节。
 

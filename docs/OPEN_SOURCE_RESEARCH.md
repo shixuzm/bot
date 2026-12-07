@@ -34,6 +34,20 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 
 许可证字段说明：表中许可证是本轮仓库元数据/项目声明的初步结果，不等于法律审查结论；尤其 LiteLLM 的 NOASSERTION 和未确认 SPDX 的仓库不能视为已获准复用。所有许可证需在实际复制、打包或分发前核对 LICENSE、NOTICE、依赖清单和具体文件版权头。
 
+### 2.1 本轮补充候选（2026-12-08）
+
+| 项目 | 仓库 / 许可证初筛 | 重点借鉴 | Bot 决策 |
+| --- | --- | --- | --- |
+| Cayu | [cayu-dev/cayu](https://github.com/cayu-dev/cayu) · Apache-2.0 | 长任务持久化、会话恢复、工具副作用审批、任务队列、隔离执行与运行状态 | **重点研究设计**；先对照 Bot 的 TaskPackage/Worker/Storage 边界，不直接替换 PydanticAI，也不照搬其完整 Runtime |
+| AgentTeams | [agentscope-ai/AgentTeams](https://github.com/agentscope-ai/AgentTeams) · Apache-2.0 | Manager/Worker 协作、Matrix 房间消息、人类可见的协作过程、任务分工和审计 | **PRD-05/08 架构参考**；其 Kubernetes/Matrix 部署形态超出本地 V1，不作为直接依赖 |
+| agentic-backoffice | [altanziya/agentic-backoffice](https://github.com/altanziya/agentic-backoffice) · MIT | 工具白名单、写入路径约束、人工批准、预算闸门、审计记录和真实任务评测 | **PRD-03/04 安全参考**；其 Claude Agent SDK/业务样例不直接引入 |
+| llm_bridge | [SantanderAI/llm_bridge](https://github.com/SantanderAI/llm_bridge) · Apache-2.0 | 极简统一 LLMClient、薄 Adapter、可选厂商 SDK、Mock/Callable 后端 | **PRD-02 对照参考**；Bot 保留现有自有契约，比较接口差异后只吸收必要设计 |
+| DeskAgent | [deskagent-ai/community](https://github.com/deskagent-ai/community) · AGPL-3.0（含 Plugin Exception，需逐项核对） | 本地优先、多模型、MCP Hub、Agent/Skill 配置和本地 UI | **只作产品功能参考**；AGPL 与插件例外需特别审查，不复制代码、不新增依赖 |
+| BootAgent | [MaimoryLab/BootAgent](https://github.com/MaimoryLab/BootAgent) · Apache-2.0 | 桌面 Agent 管理、Provider 设置、环境检测、导入导出、任务中心、升级和发布包校验 | **PRD-06.5 产品/交付参考**；项目主要使用 Go/Wails，不复用其实现到 Python 内核 |
+| WorkWit-AI-Agent（Gitee） | [crane-in-clear-sky/WorkWit-AI-Agent](https://gitee.com/crane-in-clear-sky/WorkWit-AI-Agent) · Gitee 页面自述 MIT，待核验 | 多模型、MCP 连接器、技能、沙箱执行和权限管理的产品组合 | **待核验候选**；先确认上游仓库、实际 LICENSE、提交历史和依赖；完成前只参考公开功能描述，不复制代码或引入依赖 |
+
+补充说明：以上许可证为本轮公开仓库页面/项目声明的初筛信息；实际采用前仍须核对选定 commit 的 LICENSE、NOTICE、依赖和文件级版权。DeskAgent 的 AGPL-3.0 与 Plugin Exception 不能简化成普通宽松许可证；未完成法务/分发方式评估前仅作功能参考。候选仓库的活跃度、版本和许可证可能变化，阶段实施前重新核验。
+
 ## 3. 对 Bot 计划的具体更新
 
 ### 3.1 PRD-02：Provider 接入
@@ -89,9 +103,10 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 
 ## 5. 本轮检索边界与待办
 
-- 本轮公开检索主要覆盖 GitHub 与项目官方文档；Gitee 未找到同时满足目标相关性、来源和许可证可核验条件的新增候选，因此不把无法核实的镜像或转载列为采用依据。
+- 本轮公开检索覆盖 GitHub、Gitee 和项目官方文档；搜索结果不是穷尽全网，Gitee 上部分项目目前只能确认项目简介或镜像关系，尚不足以核实源码、上游来源和许可证，故只列为待核验候选，不作为采用依据。
+- 本轮新增重点候选包括 Cayu、AgentTeams、agentic-backoffice、llm_bridge、DeskAgent、BootAgent，以及 Gitee 上的 WorkWit-AI-Agent；WorkWit 页面自述 MIT，但上游来源和实际许可证尚待核验。DeskAgent 明确标注 AGPL-3.0 与 Plugin Exception；其他许可证均须在选定 commit 上重新核对 LICENSE/NOTICE。
 - 本轮没有从任何新仓库复制代码，也没有增加运行时依赖。
-- 后续在 PRD-02.3、PRD-03、PRD-04 开始前，分别对对应候选仓库的具体 tag/commit、源码文件、测试和许可证做二次审查。
+- PRD-02、03、04、04.5、05、06 和 06.5 开始前，分别对对应候选仓库的具体 tag/commit、源码文件、测试、依赖和许可证做二次审查。
 - 公开发布前仍需生成完整第三方依赖许可证清单，并人工核对所有许可证义务；自动扫描只能作为辅助，不能替代法律/合规判断。
 
 ## 6. 参考链接
@@ -109,3 +124,10 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 - [Multi-Agent Orchestrator](https://github.com/hrsh-c0de/agent-orchestrator)
 - [Rojak](https://github.com/StreetLamb/rojak)
 - [Azure Python Agent Framework Demos](https://github.com/Azure-Samples/python-ai-agent-frameworks-demos)
+- [Cayu](https://github.com/cayu-dev/cayu)
+- [AgentTeams](https://github.com/agentscope-ai/AgentTeams)
+- [agentic-backoffice](https://github.com/altanziya/agentic-backoffice)
+- [llm_bridge](https://github.com/SantanderAI/llm_bridge)
+- [DeskAgent](https://github.com/deskagent-ai/community)
+- [BootAgent](https://github.com/MaimoryLab/BootAgent)
+- [WorkWit-AI-Agent（Gitee）](https://gitee.com/crane-in-clear-sky/WorkWit-AI-Agent)
