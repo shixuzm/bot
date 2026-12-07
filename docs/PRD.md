@@ -650,3 +650,44 @@ V1 交付前至少满足：
 - **BinLiAI**：已确认名称拼写，但尚未找到可唯一确认的公开仓库。未取得链接前不推断其功能、许可证或架构，不列为可复用项目。
 
 以上均为调研结论，不是功能实现状态。任何代码复用或依赖引入，必须先固定 tag/commit，核对 LICENSE/NOTICE、传递依赖、安全风险和 Bot 的兼容性测试。
+
+### 16.9 扩展开源调研后的技术路线与阶段映射（2026-12-08）
+
+本节基于 [开源项目调研与复用决策](OPEN_SOURCE_RESEARCH.md) 第 9.7 节新增的 Agent Runtime、持久工作流、沙箱、协议、观测和记忆项目检索。新增项目均为候选参考，不表示已采用依赖或已实现功能。
+
+#### 技术路线决策
+
+- **Agent 主路径保持唯一：** Python + PydanticAI + Bot 自有领域契约。PydanticAI 负责 Agent Runtime；Provider、Profile、凭据、安全策略、任务状态和审计仍由 Bot 管理。LangGraph、CrewAI、Agno、OpenHands、DeepSeek Harness 不作为并列 Runtime 同时引入。
+- **任务执行先可靠再复杂：** V1 使用 SQLite 与自有任务状态机，定义 TaskPackage 不可变版本、步骤状态、幂等键、审批绑定、审计事件、Artifact 引用和崩溃恢复。DBOS、Temporal、Ledgence、LangGraph Checkpoint 仅作为未来升级/对照方案；引入前必须证明 SQLite 方案无法满足实际需求。
+- **执行安全分层：** Agent 只能提出结构化动作；Policy Engine 独立判断权限；审批系统对高风险动作作出明确决定；Worker/Executor 在受限工作区执行；结果由证据验证。审批不等于沙箱，沙箱不等于授权。
+- **插件生命周期前置校验：** 采用 manifest discovery → metadata/schema validation → enablement/permission check → runtime load → capability registry consumption 的顺序。静态 Skill/Bundle 不自动获得工具权限；Native Plugin 默认不可信，不得在核心主进程直接执行。
+- **协议兼容由 Adapter 保证：** MCP 作为首个正式工具互操作协议；A2A/ACP 在真实外部 Agent/IDE 场景触发时增加。内部 Task、Tool、Agent、Event DTO 不直接复用外部协议类型。
+- **观测先标准化后选平台：** 定义本地结构化日志、Trace、事件 envelope 和 correlation IDs；优先保持 OpenTelemetry 兼容。Langfuse、Phoenix、Traccia 是可替换后端候选，不同时部署多个平台。
+- **长期记忆后置：** 先实现任务历史和 Artifact 溯源；长期跨会话记忆需另行定义来源、时效、冲突、隐私、删除和用户控制策略，再评估 SQLite 本地记忆方案。
+
+#### 对现有阶段的补充要求
+
+| 阶段 | 新增设计/验收要求 | 暂不纳入 |
+| --- | --- | --- |
+| PRD-00 | 明确内核/适配器/插件边界；内部 DTO 与 MCP/A2A/ACP 分离；依赖准入和安全原则 | 多套 Agent Runtime、协议全覆盖 |
+| PRD-01 | 保持 Python 工程骨架；依赖与许可证清单可复核 | 仅因流行度增加框架依赖 |
+| PRD-02 | 保持唯一 Provider 执行主路径；官方 MCP SDK/模型适配需契约测试；配置和外部目录均按不可信输入处理 | 新增第二套 Provider Gateway、后台自动重试 |
+| PRD-03 | TaskPackage 版本化；SQLite 状态机；审批绑定精确动作摘要；幂等、审计和未知副作用处理 | 完整工作流平台、复杂 DAG |
+| PRD-04 | 同进程串行 Worker；步骤持久化；恢复规则；统一任务事件与证据 | 分布式队列、自治多 Agent |
+| PRD-04.5 | Policy 与沙箱分离；工作区边界、命令白名单、网络限制、资源上限、进程清理和安全测试 | 默认允许任意 Shell/网络；把审批当作隔离 |
+| PRD-05 | 先用稳定 Agent/Worker 契约实现受控协作；渠道适配与 Agent 执行分离 | 常驻多 Bot、复杂自治团队 |
+| PRD-06 | Artifact 元数据、哈希、来源、版本、验收证据和审计引用 | 仅凭模型文字宣称成功 |
+| PRD-06.5 | 任务/审批/Artifact 展示；事件 cursor 断线续读；所有 UI 入口复用同一 Policy | UI 自己判定权限、GUI 框架提前锁定 |
+| PRD-08 | 远程 Worker 必须重新审查身份、租约、幂等、隔离、网络与凭据边界 | 直接把本地 Worker 暴露为远程服务 |
+
+#### 新增的跨阶段验收基线
+
+1. **任务恢复：** 在每个持久化边界模拟进程中断；重启后能恢复到最后确认步骤，未确认的外部副作用标记为未知，不盲目重放。
+2. **审批绑定：** 修改任务版本、参数、目标路径或策略版本后，旧审批失效；执行端再次核对审批与动作摘要。
+3. **插件安全：** 无效 manifest、版本冲突、路径穿越、依赖缺失、权限越界和加载失败均在运行代码前拒绝；卸载清理可验证。
+4. **事件一致性：** 事件有 schema_version、sequence/cursor 和稳定 ID；重复投递可去重，断线后可补拉，终态不可被后续事件覆盖。
+5. **证据验收：** 每种任务类型声明可验证的验收条件；没有足够证据时只能标记待核验/失败，不能因 Agent 自述标记成功。
+6. **安全执行：** 工具权限、工作区、网络、资源限制和人工审批分别测试；不能以其中一个替代其他控制。
+7. **依赖准入：** 采用第三方代码前固定 commit，保存 LICENSE/NOTICE 与文件级来源记录，执行依赖和漏洞审查，并提供移除方案。
+
+上述要求补充现有阶段计划，不改变 PRD-01 的历史交付结论，也不把待开发阶段标记为完成。
