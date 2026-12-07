@@ -30,6 +30,7 @@ bot/
 │   ├── PRD-00.md
 │   ├── PRD-01.md
 │   ├── PRD-02.md
+│   ├── OPEN_SOURCE_RESEARCH.md
 │   └── README.md
 ├── UI.html
 └── python/
@@ -81,7 +82,7 @@ bot/
 | 路径 | 职责 |
 | --- | --- |
 | `.github/workflows/` | CI 工作流；当前运行单元测试和存储/Provider 边界检查 |
-| `docs/` | 产品需求、阶段计划与交付记录 |
+| `docs/` | 产品需求、阶段计划、交付记录与开源调研 |
 | `UI.html` | 项目根目录的界面参考原型 |
 | `python/src/` | Python Agent 运行时代码与规范包入口 |
 | `python/scripts/checks/` | 开发与 CI 使用的独立自检脚本，不进入运行时包 |
@@ -148,7 +149,7 @@ cd python && python -m unittest discover -s tests -t . -v
 - Agent 起步框架：pydantic-ai；其他框架按实际需求评估。
 - MCP：作为外部工具挂载通道。
 - PRD-00、PRD-01：已完成。
-- PRD-02：PRD-02.1 契约开发中；本地凭据存储实验性实现存在；整体 Provider 能力与存储边界待验收。
+- PRD-02：基础内部契约代码已落地并通过 CI 边界自检，但 PRD-02.1 尚未完成完整验收；HTTP Adapter、Registry、Factory、模型目录和能力解析尚未实现。本地加密凭据存储仍为实验性实现，待专项安全/恢复/一致性验收。
 
 ## 开发规则
 

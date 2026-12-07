@@ -3,7 +3,7 @@
 > **文档类型：** Product Requirements Document / 项目总需求与产品计划书  
 > **项目：** Bot — 本地多 Provider AI Agent 任务协作系统  
 > **当前仓库：** `shixuzm/bot`（私有仓库）  
-> **当前阶段基线：** PRD-00、PRD-01 已完成；PRD-02.1 契约开发中，PRD-02 整体待验收；其本地加密配置、凭据后端与缓存为实验性实现，仍待专项验收。
+> **当前阶段基线（2026-12-08）：** PRD-00、PRD-01 已完成；PRD-02.1 的基础契约代码已落地并纳入 CI 边界检查，尚未完成切片验收；Provider HTTP Adapter、Registry、Factory、模型目录和能力解析尚未实现。本地加密凭据存储已具备实验性实现，仍待安全、恢复和一致性专项验收。开源依赖许可证清单已在临时审查分支生成，人工逐项核对尚未完成。
 > **状态：** V1 产品需求基线；不代表所有功能已经实现。  
 > **配套文档：** [PRD-00 产品基础与架构边界](PRD-00.md) · [PRD-01 Python 项目骨架交付记录](PRD-01.md) · [PRD-02 Provider 接入层计划](PRD-02.md) · [开源项目调研与复用决策](OPEN_SOURCE_RESEARCH.md)。
 
@@ -311,7 +311,7 @@ DRAFT → PENDING_REVIEW → APPROVED → DISPATCHED
 | --- | --- | --- |
 | PRD-00 | 产品定位、需求边界、分层、核心实体与长期决策 | 已完成 |
 | PRD-01 | Python 骨架、依赖锁定、配置兜底、MCP 自检 | 已完成 |
-| PRD-02 | Provider Profile/Protocol/Adapter/Registry/Factory、模型目录、能力解析，以及本地 Profile/凭据/缓存边界 | PRD-02.1 契约开发中；本地凭据存储实验性实现存在；整体待验收 |
+| PRD-02 | Provider Profile/Protocol/Adapter/Registry/Factory、模型目录、能力解析，以及本地 Profile/凭据/缓存边界 | PRD-02.1 基础契约代码已落地、CI 边界检查通过，切片验收未完成；HTTP Adapter、Registry、Factory、目录与能力解析未实现；凭据存储实验性实现待专项验收 |
 | PRD-03 | TaskPackage、状态机、人工审查闸门 | 待开发 |
 | PRD-04 | 同进程串行 Worker 分发 | 待开发 |
 | PRD-04.5 | Worker 子进程隔离 | 待开发 |
@@ -323,7 +323,17 @@ DRAFT → PENDING_REVIEW → APPROVED → DISPATCHED
 
 PRD-06 可在 PRD-04 完成后推进，不强制等待 PRD-05。PRD-02 的 Provider 契约与本地凭据存储可并行审查，但集成时必须对接统一凭据契约。详细依赖以 [PRD-00](PRD-00.md) 与对应专项计划为准。
 
-## 9.1 阶段依赖与执行顺序
+## 9.1 当前进度快照（2026-12-08）
+
+| 项目 | 已确认事实 | 尚未完成 / 限制 |
+| --- | --- | --- |
+| 工程基线 | Python 包结构、依赖锁定和 CI 已建立；CI 包含单元测试、存储/Provider 边界检查、MCP 自检与 pip-audit | CI 通过不等于所有产品功能已交付 |
+| Provider 契约 | Profile/Protocol 相关领域类型、ModelRequest/Response/StreamEvent、ModelClient/ProviderAdapter 契约、凭据类型和错误类型已存在；契约自检纳入 CI | 尚无真实 HTTP/SSE Adapter、Registry、Factory、模型目录或能力解析；需完成完整契约验收 |
+| 本地凭据 | Fernet 加密存储、CredentialBackend 和 ConfigRepository 实现已存在，且有存储测试/自检 | 仍需专项检查密钥丢失、文件权限、损坏恢复、跨文件事务和凭据后端一致性；不得标记为生产级完成 |
+| MCP | 进程内 MCP 工具链路自检已纳入 CI | 当前自检不调用真实模型；真实模型工具调用仍未验证 |
+| 开源与许可证 | 开源调研记录已更新；本轮调研未新增运行时依赖或复制源码 | 第三方许可证清单已在临时审查分支生成，人工核对许可证文本、NOTICE 和再分发义务尚未完成；清单工作流尚未合入 main |
+
+## 9.2 阶段依赖与执行顺序
 
 ```text
 PRD-00
@@ -367,7 +377,7 @@ V1 交付前至少满足：
 | Worker 并发与共享上下文 | 首轮不做并发互通 | PRD-05 设计 |
 | 远程 Worker 安全 | 鉴权、断线和结果一致性未设计完成 | PRD-08 |
 | 订阅/授权 | 只留接口占位 | V1 不接具体服务 |
-| 开源许可证 | 私有开发；公开发布前审计 | 发布准备阶段 |
+| 开源许可证 | 已生成临时审查用第三方依赖清单；人工逐项核对尚未完成 | PRD-02 后续依赖变更及公开发布准备阶段；未完成前不得宣称许可证审计通过 |
 
 ## 12. 文档与变更治理
 

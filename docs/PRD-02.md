@@ -1,6 +1,6 @@
 # PRD-02：Provider 接入与本地凭据存储实施计划
 
-> **状态：** PRD-02.1 本地契约开发中；Registry、Adapter、Factory、模型目录和能力解析尚未实现、测试或验收；本地凭据存储为实验性边界，尚待专项验收。
+> **状态（2026-12-08）：** PRD-02.1 基础契约代码已落地（统一请求/响应/流事件、ModelClient/ProviderAdapter 接口、凭据类型、错误类型和默认 Chat 兼容归一化），契约自检已纳入 CI；但切片仍未完成完整验收。真实 HTTP/SSE Adapter、Registry、Factory、模型目录和能力解析均未实现。本地加密凭据存储与 ConfigRepository 已有实验性实现及测试，仍待安全、恢复和一致性专项验收。
 > **前置基线：** PRD-01 已完成。
 > **内部存储边界：** 本地加密 Profile、凭据后端与远程缓存纳入 PRD-02 统一验收范围。
 > **产品需求：** [项目总 PRD](PRD.md)。
@@ -8,7 +8,21 @@
 
 PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正式开发按项目规则直接进入 `main`。
 
-## 1. 目标与成功结果
+## 1. 当前实现状态与下一步
+
+| 子项 | 当前状态 | 下一步验收重点 |
+| --- | --- | --- |
+| PRD-02.1 内部契约 | 基础代码存在；CI 已运行 Provider 契约边界自检 | 对照本文件第 4 节逐项审查类型、默认值、流终态、取消语义、敏感字段序列化和兼容性；通过后才能关闭 02.1 |
+| 本地 Profile/凭据存储 | SecureStore、EncryptedFileCredentialBackend、ConfigRepository 已存在；有单元测试和自检 | 单独完成密钥权限/丢失、损坏文件、并发写入、事务恢复、缓存隔离、凭据日志泄漏和数据迁移审查 |
+| PRD-02.2 Registry | 未实现 | 先定义重复注册、未知协议、协议发现和注册生命周期，再实现 Mock 测试 |
+| PRD-02.3 OpenAI Chat Adapter | 未实现 | HTTP 请求、普通响应、SSE 流、超时/取消/错误映射；至少两个独立 Mock 服务端 |
+| PRD-02.4 Factory | 未实现 | Profile、Registry、CredentialBackend 组合；Agent 不读取凭据或判断协议 |
+| PRD-02.5/02.6 Catalog 与 Capability | 未实现 | 可选目录、手动模型、UNKNOWN 状态、来源优先级、缓存与用户覆盖 |
+| PRD-02.7 总体验收 | 未开始 | 完整测试、文档、CI 和无阻断级审查 |
+
+当前不应提前创建空 Registry/Factory/Adapter/Catalog 文件；按 02.1 验收后逐项实施。
+
+## 2. 目标与成功结果
 
 建立厂商中立、可扩展、可测试的 Provider 接入层，并明确 Profile 元数据与凭据缓存的本地存储边界。Agent 通过统一内部模型接口调用服务，不直接处理厂商协议、SDK 类型或凭据明文。
 
