@@ -69,12 +69,16 @@ class ModelStreamEvent(BaseModel):
     def validate_payload(self) -> "ModelStreamEvent":
         if self.type == StreamEventType.USAGE and self.usage is None:
             raise ValueError("usage 事件必须包含 usage")
-        if self.type == StreamEventType.ERROR and not self.error_code:
-            raise ValueError("error 事件必须包含 error_code")
+        if self.type == StreamEventType.ERROR and not (self.error_code and self.error_code.strip()):
+            raise ValueError("error 事件必须包含非空 error_code")
         if self.type != StreamEventType.USAGE and self.usage is not None:
             raise ValueError("只有 usage 事件可以携带 usage")
+        if self.type != StreamEventType.TEXT_DELTA and self.text_delta:
+            raise ValueError("只有 text_delta 事件可以携带文本增量")
         if self.type != StreamEventType.ERROR and (self.error_code or self.error_message):
             raise ValueError("只有 error 事件可以携带错误信息")
+        if self.type == StreamEventType.ERROR and self.text_delta:
+            raise ValueError("error 事件不能携带文本增量")
         return self
 
 
