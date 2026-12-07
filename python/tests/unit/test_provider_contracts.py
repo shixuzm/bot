@@ -53,6 +53,14 @@ class ModelRequestTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             ChatMessage(role="developer", content="hello")
 
+    def test_compat_model_id_does_not_fall_back_when_explicitly_empty(self) -> None:
+        with self.assertRaises(Exception):
+            normalize_request({
+                "model_id": "",
+                "model": "fallback-model",
+                "messages": [{"role": "user", "content": "hello"}],
+            })
+
     def test_compat_normalization_keeps_zero_temperature(self) -> None:
         request = normalize_request({
             "model": "model-a",
@@ -62,6 +70,25 @@ class ModelRequestTests(unittest.TestCase):
         })
         self.assertEqual(request.temperature, 0)
         self.assertEqual(request.max_tokens, 8)
+
+
+class CredentialContractTests(unittest.TestCase):
+    def test_custom_headers_reject_injection_and_case_duplicates(self) -> None:
+        from providers.credentials import ProviderCredentials
+
+        for headers in (
+            {"X-Test": "safe\\r\\nInjected: yes"},
+            {"X-Test": "one", "x-test": "two"},
+            {"Bad Name": "value"},
+        ):
+            with self.subTest(headers=headers), self.assertRaises(ValidationError):
+                ProviderCredentials(headers=headers)
+
+    def test_custom_headers_accept_normal_values(self) -> None:
+        from providers.credentials import ProviderCredentials
+
+        value = ProviderCredentials(headers={"X-Trace-Id": "abc-123"})
+        self.assertEqual(value.headers, {"X-Trace-Id": "abc-123"})
 
 
 class StreamEventTests(unittest.TestCase):
@@ -117,6 +144,16 @@ class StreamEventTests(unittest.TestCase):
         tracker.accept(ModelStreamEvent(type="start"))
         with self.assertRaises(ValueError):
             tracker.finish()
+
+    def test_event_payload_rejects_text_on_non_delta_events(self) -> None:
+        for event_type in ("start", "usage", "end", "error"):
+            kwargs = {"type": event_type, "text_delta": "unexpected"}
+            if event_type == "usage":
+                kwargs["usage"] = UsageInfo(prompt_tokens=1, completion_tokens=0, total_tokens=1)
+            elif event_type == "error":
+                kwargs["error_code"] = "provider_error"
+            with self.subTest(event_type=event_type), self.assertRaises(ValidationError):
+                ModelStreamEvent(**kwargs)
 
     def test_event_payload_matches_event_type(self) -> None:
         with self.assertRaises(ValidationError):
