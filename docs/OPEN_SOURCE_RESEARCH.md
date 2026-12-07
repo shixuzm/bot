@@ -543,7 +543,7 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 
 参考仓库：[KKKKhazix/agent-autoloop](https://github.com/KKKKhazix/agent-autoloop)。本轮已阅读项目 README、协议文档 `docs/protocol.md`、`SECURITY.md` 和根目录 `LICENSE`。仓库根许可证为 MIT（Copyright 2026）；这是初步许可证核验，不代表已完成传递依赖、文件级版权和供应链审查。
 
-### 7.1 可借鉴机制
+### 10.1 可借鉴机制
 
 - **事件统一入口：** 外部事件、定时触发、到期复查和人工回答统一转为事件，再由规则匹配到任务/Agent；Bot 可沿用统一版本化 Event Envelope，不让事件正文决定执行者、工作区或权限。
 - **事项与执行轮次分离：** 一项长期任务可包含多次短执行轮次；Agent 每轮结束后释放进程，任务本身继续保持等待、阻塞或待人工决策状态。
@@ -552,7 +552,7 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 - **规则驱动分派：** 任务到 Agent、工作目录、Skill 和权限的映射来自可信规则，而不是外部事件或网页/Issue 正文。
 - **可追踪任务事实：** 事件、轮次、回执、卡片和人工回答应有稳定 ID、关联关系和可恢复状态；Bot 应将其映射到自有 TaskPackage、TaskRun、Approval、AuditEvent 和 Artifact，而非照搬对方数据模型。
 
-### 7.2 对 Bot 的阶段映射
+### 10.2 对 Bot 的阶段映射
 
 | Bot 阶段 | 补充设计与验收方向 |
 | --- | --- |
@@ -562,7 +562,7 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 | PRD-05 | 通知通道可插拔；卡片回答转为带身份、任务关联和过期策略的事件；通道不可成为权限授予方 |
 | PRD-06 | 交付流水线作为受策略约束的 Worker/Adapter；PR 审查、CI、合并、发布和部署核验分别记录证据与终态 |
 
-### 7.3 必须吸收的安全教训
+### 10.3 必须吸收的安全教训
 
 Agent Autoloop 的安全说明明确区分规则提示与实际权限边界：`askFirst` 属于提示要求，不能单独阻止 Agent 违背要求；自定义 command 也不会自动限制任意程序权限。其插件属于安装者信任的本地代码，且同一系统账号下的进程隔离有限；卡片链接持有者可在有效期内回答对应卡片。因此 Bot 必须进一步落实：
 
@@ -573,7 +573,7 @@ Agent Autoloop 的安全说明明确区分规则提示与实际权限边界：`a
 5. **命令执行隔离：** Worker 使用受限工作区、独立进程/系统身份或沙箱；限制文件、网络、环境变量、凭据、资源和进程生命周期。
 6. **外部内容防提示注入：** Issue、Webhook、网页、消息和 Agent 回执均视为不可信输入；只允许它们提供任务资料，不允许改变规则、权限、目标或执行器。
 
-### 7.4 当前采用决策
+### 10.4 当前采用决策
 
 - **重点参考设计，不整体引入。** Bot 保持 Python + PydanticAI 的唯一 Agent Runtime、SQLite 持久化与自有 TaskPackage/Policy/Approval/Worker 契约。
 - 不将 Agent Autoloop 的 TypeScript/Node Runtime、规则格式、插件 API、通知实现或数据库模型直接作为 Bot 依赖。
