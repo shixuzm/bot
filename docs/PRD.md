@@ -691,3 +691,49 @@ V1 交付前至少满足：
 7. **依赖准入：** 采用第三方代码前固定 commit，保存 LICENSE/NOTICE 与文件级来源记录，执行依赖和漏洞审查，并提供移除方案。
 
 上述要求补充现有阶段计划，不改变 PRD-01 的历史交付结论，也不把待开发阶段标记为完成。
+
+
+### 16.10 新一轮全网开源仓库检索后的计划补充（2026-12-08）
+
+本节将新增候选纳入参考范围。仓库身份、README 和根 LICENSE 已进行初步核对；尚未完成目录级源码审计、全量依赖审计或 Bot 集成测试。新增候选不改变当前 V1 路线，也不自动成为运行时依赖。
+
+#### 新增参考及其阶段映射
+
+| 项目 | 重点参考内容 | Bot 映射 | 当前决策 |
+| --- | --- | --- | --- |
+| [SemaClaw](https://github.com/midea-ai/SemaClaw) | 四层扩展（MCP/Subagents/Skills/Hooks）、默认关闭的插件市场、权限桥、DAG Teams、声明式 Workflow | PRD-00 插件边界；PRD-03 审批；PRD-04 Worker；未来 PRD-05/06.5 | MIT 根许可证已读取；只拆解机制，不引入其 Node Runtime 或完整个人 Agent 平台 |
+| [DeepClaw](https://github.com/shell-nlp/deepclaw) | FastAPI + AG-UI 入口、LangGraph checkpoint、Agent/RAG 统一运行、人工审批和多渠道接入 | PRD-00 API/事件边界；PRD-03 审批；PRD-06.5 UI 事件 | Apache-2.0 根许可证已读取；整体依赖栈较重，作为架构对照，不替换 PydanticAI |
+| [ContextForge](https://github.com/IBM/mcp-context-forge) | MCP/A2A/REST/gRPC 注册与代理、治理、发现、插件和 OpenTelemetry | 未来协议 Gateway/Adapter | Apache-2.0 根许可证已读取；V1 不部署独立 Gateway，不将内部领域模型绑定其数据结构 |
+| [E2B Runtime](https://github.com/e2b-dev/runtime) | Firecracker microVM、控制面/数据面、快照恢复和不可信代码执行 | PRD-04.5 沙箱评估 | Apache-2.0 根许可证已读取；基础设施规模较大，仅作隔离威胁模型和未来后端参考 |
+| [Skyvern](https://github.com/Skyvern-AI/skyvern) | 浏览器视觉自动化、网页工作流和浏览器任务编排 | 未来浏览器 Tool/Adapter | 根 LICENSE 为 AGPL-3.0；优先只借鉴公开架构与测试思路，代码复用须先评估 AGPL 义务 |
+| [DBOS Transact Python](https://github.com/dbos-inc/dbos-transact-py) | Postgres 持久化工作流、队列和恢复 | PRD-03/04 持久化对照 | MIT 根许可证已读取；V1 采用 SQLite，不引入 Postgres 工作流平台 |
+| [Hatchet](https://github.com/hatchet-dev/hatchet) | 后台任务、Agent 工作流、队列和调度 | 未来 Worker 扩展/远程任务 | MIT 根许可证已读取；V1 不引入外部调度服务或分布式队列 |
+| [Restate](https://github.com/restatedev/restate) | Durable Execution、服务调用和恢复语义 | PRD-04/08 可靠执行对照 | 根 LICENSE 为 BSL 1.1；不按宽松开源许可处理，未经法律/商业许可审查不得复用代码 |
+| [Mem0](https://github.com/mem0ai/mem0) | 跨会话记忆提取、更新和检索 | 未来本地记忆层评估 | Apache-2.0 根许可证已读取；先定义隐私、来源、时效、冲突和删除策略 |
+| [Letta Code](https://github.com/letta-ai/letta-code) | 有状态 Agent、记忆块、MemFS、Skills、Subagents、Hooks 和权限模式 | 未来记忆/Agent Profile/协作参考 | 当前代码仓库为 letta-ai/letta-code，根 LICENSE 为 Apache-2.0；自修改能力和远程功能不进入 V1 |
+| [Graphiti](https://github.com/getzep/graphiti) | 时序知识图谱、事实来源、增量更新和历史查询 | 未来可追溯长期记忆 | Apache-2.0 根许可证已读取；不是 V1 的普通会话存储替代品 |
+| [Cognee](https://github.com/topoteretes/cognee) | 本地/自托管知识图谱、文档与对话记忆检索 | 未来知识库/记忆 PoC | Apache-2.0 根许可证已读取；需审查模型、图数据库和传递依赖成本 |
+| [Opik](https://github.com/comet-ml/opik) | Agent Trace、LLM 评估、数据集、实验和生产观测 | PRD-04/06 观测与验收 | Apache-2.0 根许可证已读取；先实现 Bot 自有 Trace/Event 契约，不部署完整观测平台 |
+
+#### 对 V1 技术路线的约束
+
+1. **Runtime 不扩张：** SemaClaw、DeepClaw、Letta Code 等作为架构样本，不与 PydanticAI 并列引入。Bot 继续维护唯一 Agent Runtime 主路径。
+2. **插件与权限分离：** Skill/Hook/Plugin 的描述或安装不自动授予工具权限；插件默认关闭，加载前校验 manifest、版本、来源、依赖和权限；不可信 Native Plugin 不在核心主进程执行。
+3. **Gateway 后置：** ContextForge 的多协议治理适合规模化工具生态，但 V1 只保留 MCP Adapter 与内部 ToolContract，不提前增加独立网关、集群和代理层。
+4. **持久化按需升级：** DBOS、Hatchet、Restate 均不能直接替代当前 SQLite 状态机决策。只有出现明确的持久队列、跨进程协调或分布式执行需求时，才进行对比 PoC。
+5. **沙箱单独评估：** E2B Runtime 展示了 microVM 的强隔离路线，但 Bot 仍须先定义威胁模型、文件/网络/凭据边界和资源限制；不把容器或审批单独视为安全保证。
+6. **浏览器能力走 ToolContract：** Skyvern 仅作为未来浏览器自动化候选；所有网页动作仍须经过 Policy、审批和证据记录，且 AGPL-3.0 代码复用需专项审查。
+7. **记忆后置：** Mem0、Letta Code、Graphiti、Cognee 代表不同记忆范式，不能混为一个“记忆插件”。先定义记忆来源、用户可见性、过期、冲突、导出/删除和本地数据边界。
+8. **观测先有契约：** Opik 作为后端候选；Bot 先统一 Task/Run/Trace/Tool/Approval/Artifact 的关联 ID、事件版本和脱敏规则。
+9. **许可证分级：** Apache-2.0/MIT 根许可证不等于依赖树全部兼容；Skyvern AGPL-3.0 与 Restate BSL 1.1 必须在代码复用前单独评估。
+
+#### 新增验收任务（进入对应阶段时执行）
+
+- 插件：默认关闭、来源/版本/权限校验、加载失败回滚、卸载清理和冲突检测测试。
+- 持久化：进程中断恢复、重复投递去重、幂等键、未知外部副作用处理。
+- 沙箱：越权文件访问、网络出口、凭据泄漏、资源耗尽和进程残留测试。
+- 浏览器：域名/动作白名单、敏感操作二次审批、页面注入内容视为不可信输入。
+- 记忆：来源溯源、过期/冲突处理、用户查看/导出/删除和备份恢复测试。
+- 观测：敏感字段脱敏、事件关联、断线补拉、Trace 不改变业务执行结果。
+
+以上任务仅补充未来阶段的设计和验收要求，不表示相关功能已经实现。
