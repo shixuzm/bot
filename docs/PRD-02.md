@@ -416,3 +416,25 @@ python/
 - 未解决问题及是否阻断下一切片的结论。
 
 02.1 必须先审查现有契约，再确认稳定性等级；不得为了提前满足后续需求一次性加入未验证的工具调用、多模态或其他协议专有字段。
+
+### 11.8 PydanticAI 集成与 Provider 执行路径决策门
+
+当前 Bot 已有自有 ModelClient、ProviderAdapter 和统一请求/响应/流事件契约；Agent Runtime 已选 PydanticAI。为避免同时维护两套完整模型抽象，PRD-02.3 实现真实 HTTP Adapter 前必须完成一次最小集成 Spike。
+
+对照方案：
+1. **PydanticAI 原生 OpenAI 兼容路径：** 由 Bot Profile/Factory 提供 Base URL、模型 ID、凭据和请求配置，构造 OpenAICompatibleProvider 与 OpenAIChatModel。Bot 仍负责 Profile、凭据、模型目录、能力和安全校验；PydanticAI 负责模型执行适配。
+2. **Bot 自有契约桥接路径：** 将 ModelClient 包装为 PydanticAI 自定义 Model，由 Bot Adapter 负责外部协议请求与归一化。该路径必须补齐 Agent 实际需要的工具调用、多内容部件、usage、流式事件和终态映射，不能仅以纯文本 chat 测试通过作为完成依据。
+
+Spike 必须覆盖：
+- 至少两个独立 OpenAI-compatible Mock 服务端，以及不同 Base URL、认证 Header 和可选参数行为。
+- 普通响应、工具调用请求/响应、流式文本、流式工具调用、usage、正常结束、服务端错误、连接中断、超时和调用方取消。
+- 自定义 Header 的校验与脱敏；不得在日志、异常和快照中泄露凭据。
+- PydanticAI 与当前锁定依赖版本的 API 兼容性和升级成本。
+- 方案的依赖数量、维护成本、可测试性、协议扩展方式和未来自定义 Provider 成本。
+
+决策规则：
+- 优先选择能够复用 PydanticAI 已有兼容模型、同时满足 Bot Profile/凭据/安全边界的最小方案。
+- 只有原生兼容路径无法满足明确的协议或安全需求时，才采用自有自定义 Model/Adapter。
+- 最终只保留一个 Agent 模型调用主路径；不得在 Agent 内部同时维护两套独立请求重试、流解析和错误归一化逻辑。
+- 现有 PRD-02.1 契约在 Spike 前保持不变；若决定调整，必须先记录 ADR、兼容性影响和迁移测试，不得直接删除已落地契约。
+- PydanticAI 的 Deferred Tools/ApprovalRequired 可用于工具级暂停，但 TaskPackage 级审批、审批持久化、授权校验和审计仍由 Bot 控制。
