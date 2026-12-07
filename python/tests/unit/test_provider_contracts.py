@@ -171,15 +171,21 @@ class StreamEventTests(unittest.TestCase):
         payload = normalize_stream_event(ModelStreamEvent(type=StreamEventType.TEXT_DELTA, text_delta="hi"))
         self.assertEqual(payload["type"], "text_delta")
 
-    def test_compat_error_event_preserves_error_fields(self) -> None:
+    def test_compat_error_event_does_not_leak_raw_exception_text(self) -> None:
+        secret = "sk-test-do-not-leak"
         event = ModelStreamEvent(
             type="error",
             error_code="provider_response_error",
-            error_message="upstream response failed",
+            error_message=f"upstream failed with Authorization: Bearer {secret}",
         )
+        self.assertNotIn(secret, repr(event))
+        self.assertNotIn(secret, str(event.model_dump(mode="json")))
+        self.assertNotIn(secret, event.model_dump_json())
+
         payload = normalize_stream_event(event)
         self.assertEqual(payload["error_code"], "provider_response_error")
-        self.assertEqual(payload["error_message"], "upstream response failed")
+        self.assertEqual(payload["error_message"], "模型服务返回无效响应")
+        self.assertNotIn(secret, str(payload))
 
         normal_payload = normalize_stream_event(
             ModelStreamEvent(type=StreamEventType.TEXT_DELTA, text_delta="hi")
