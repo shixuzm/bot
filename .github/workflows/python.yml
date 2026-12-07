@@ -53,3 +53,27 @@ jobs:
       - name: Audit locked dependencies
         working-directory: python
         run: pip-audit --requirement requirements-lock.txt
+
+      - name: Create isolated license auditor
+        run: |
+          python -m venv /tmp/license-auditor
+          /tmp/license-auditor/bin/python -m pip install "pip-licenses==6.0.1"
+      - name: Generate locked dependency license inventory
+        working-directory: python
+        run: |
+          /tmp/license-auditor/bin/pip-licenses \
+            --python "$(command -v python)" \
+            --from=all \
+            --format=json \
+            --with-authors \
+            --with-urls \
+            --with-license-file \
+            --with-notice-file \
+            --output-file /tmp/third-party-license-report.json
+      - name: Upload license inventory
+        uses: actions/upload-artifact@v6
+        with:
+          name: third-party-license-inventory
+          path: /tmp/third-party-license-report.json
+          if-no-files-found: error
+          retention-days: 14
