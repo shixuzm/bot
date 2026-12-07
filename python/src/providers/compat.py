@@ -35,7 +35,8 @@ def normalize_message(raw: Mapping[str, Any]) -> ChatMessage:
 
 
 def normalize_request(raw: Mapping[str, Any]) -> ModelRequest:
-    model_id = raw.get("model_id") or raw.get("model")
+    # 显式 model_id 优先；即使它为空也不能静默回退到另一个字段。
+    model_id = raw["model_id"] if "model_id" in raw else raw.get("model")
     messages = raw.get("messages")
     if not isinstance(model_id, str) or not model_id:
         raise InvalidConfigurationError("请求必须包含非空 model_id 或 model")
