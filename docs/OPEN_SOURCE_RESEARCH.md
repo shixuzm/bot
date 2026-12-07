@@ -267,3 +267,90 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 4. PRD-04.5 再评估子进程隔离、资源限制和沙箱后端；不将进程隔离等同于完整安全沙箱。
 5. PRD-05 前评估群聊消息的持久化、顺序、关联 ID 和权限，不提前引入消息代理。
 6. MCP SDK 升级前核验协议版本、传输支持、API 迁移、兼容测试与安全公告。
+
+## 9. 用户指定参考项目专项调研（2026-12-08）
+
+本章补充用户指定的 Grok Bot、Hermes Studio、OpenMAIC、BinLiAI、Omarchv AI、Text-to-CAD、DeepSeek-Reasonix、OpenClaw 2.0、Claude Code、DeepSeek Harness、MindCenter。参考用途是提炼可迁移的设计模式，不是将这些项目整体合并进 Bot。
+
+### 9.1 已定位项目与可借鉴点
+
+| 参考项目 | 可核验来源/状态 | 可借鉴内容 | 对 Bot 的采用边界 |
+| --- | --- | --- | --- |
+| Grok Bot | xAI 产品形态的公开介绍，以及社区替代实现；Grok Bot 本身不是可直接复用的开源代码库。 | 命名明确的常驻 Agent、持久任务、独立工作环境、Agent 间交接、用户审批、可学习的流程/技能。 | 借鉴产品模型，不复制其云 VM 方案；Bot V1 先本地任务持久化和串行 Worker。 |
+| OpenSuperBot | https://github.com/wolfqing/OpenSuperBot；仓库 README 声明 MIT。 | 每个 Bot 独立工作目录/计算环境、凭据留在各自浏览器配置、Gateway 负责路由、容器隔离可选。 | PRD-04.5/安全阶段研究隔离模型；不得把“不同工作目录”当作强安全隔离。 |
+| Hermes Studio | https://github.com/JPeetz/Hermes-Studio；README 声明 MIT，并说明其基于 hermes-workspace。 | 工作台聚合会话、技能、记忆、MCP、审批、计划任务、SSE 实时状态；Gateway API 与纯 OpenAI-compatible chat 能力分层。 | 主要作为 PRD-06.5 UI/运维工作台参考；不将其 UI 项目作为 Bot 内核依赖。需同时审查上游 hermes-workspace 的许可证与来源。 |
+| OpenMAIC | https://github.com/THU-MAIC/OpenMAIC；LICENSE 已核验为 MIT。 | 多 Agent 角色协作、长任务会话、内容工件、编辑/撤销、PBL 里程碑、异步作业、技能跨入口调用。 | 作为 PRD-05/06 多角色协作和结果工件的参考；课程/幻灯片/教育业务不进入 Bot 通用内核。其当前运行栈包含 Node/pnpm/PostgreSQL，不代表适合 Bot V1。 |
+| Text-to-CAD | https://github.com/earthtojake/text-to-cad；LICENSE 已核验为 MIT。 | 将专业领域工作流拆成 Agent Skill + CLI/独立工具 + 产物格式；跨 Claude、Codex、OpenClaw、Hermes 等 Agent 分发；有测试、安装/升级/移除文档。 | 作为未来外部技能/工具包的样板；Bot 应定义自己的 Skill/Tool manifest、版本、权限和兼容性，而非把 CAD 依赖放进核心。安装脚本和自动更新必须先做供应链审查。 |
+| DeepSeek Harness（官方） | https://github.com/deepseek-ai/deepseek-harness；官方仓库声明 MIT，处于 Developer Preview，明确提示可能有破坏性兼容变化。 | Cordis 插件树、服务与类型化事件、可逆注册效果、Profile/Bundle 组合、模型/工具/会话/Agent Loop 都可替换；Python SDK 可嵌入。 | 高优先级架构研究对象。研究插件生命周期、服务注册、事件契约和最小 Profile；Bot 继续保持 Python 内核，借鉴接口思想，不因其 Cordis/Node 架构而整体迁移。 |
+| DeepSeek-Reasonix | https://github.com/esengine/deepseek-reasonix；MIT；仓库公告称 2026-11-12 起归档、停止维护，最终版本 v2.61.0。 | 计划模式、逐步权限、禁止规则、文件修改前快照/按回合撤销、项目范围读写执行、模型可替换。 | 只作为历史设计样本与测试用例来源；不引入依赖、不直接复制代码，除非固定版本后重新审查。 |
+| OpenClaw（用户称 OpenClaw 2.0） | 可明确核验的上游为 https://github.com/openclaw/openclaw；MIT。公开搜索中的 Openclaw-2.0 同名仓库存在多个不相关结果，不能据名称确认是官方 2.0。 | Gateway 控制面、插件 SDK、Skills 与 Bundle 分层、工具策略、Provider/Harness 插件化、MCP/A2A/ACP 等标准协议、会话和多渠道接入。 | 高优先级参考：重点研究插件 SDK 稳定边界、技能与可执行插件区分、工具策略和 Gateway。以官方 openclaw/openclaw 为基准，不跟随同名第三方仓库。 |
+| Claude Code | Anthropic 官方产品/文档；不是可按 MIT 等开源许可整体复制的项目。 | 工具权限、hooks、subagents、MCP、会话上下文压缩、工作区隔离、人工确认与生命周期扩展。 | 仅参考公开文档和 Agent SDK 合法公开接口；不复制闭源实现，不依赖未公开协议。对 hooks/命令执行采用严格信任和权限边界。 |
+| MindCenter | 当前检索到的明确结果是阿里云无影相关产品中的 MindCenter 任务岛/桌面入口，不是已确认的独立开源仓库。 | 集中查看运行任务、待审批动作、已完成结果、快速搜索、桌面浮动任务入口。 | 仅作为 PRD-06.5 任务中心交互参考；不能列为可复用开源代码。 |
+
+### 9.2 名称尚未唯一确认的条目
+
+以下名称未能通过当前公开检索唯一定位到用户意指的仓库/项目：
+- BinLiAI：精确名称没有找到可信且唯一的项目结果。
+- Omarchv AI：名称可能存在拼写/大小写差异，未能唯一定位。
+- OpenClaw 2.0：存在多个同名或相近命名仓库；当前仅将官方 openclaw/openclaw 作为上游参考。
+- MindCenter：目前定位到产品功能页面，而非独立开源仓库。
+
+在收到准确链接前，不对上述未确认名称做功能推断，也不把它们列入可复用源码清单。
+
+### 9.3 跨项目提炼的 Bot 架构能力
+
+结合上述项目，Bot 的技术路线应补足以下能力，但按阶段交付：
+
+1. **Agent 身份与工作空间（后续 PRD-05/06）**
+   - Agent Profile 应包含稳定 ID、显示名称、职责/系统提示引用、模型配置引用、工具权限策略、工作区引用和记忆策略。
+   - Bot 身份不等于安全边界；不同 Agent 若共享同一进程、文件系统或凭据，必须明确共享范围。
+   - 每个 Agent 的会话、工作区、记忆和任务历史需有独立归属关系，跨 Agent 共享必须显式授权。
+
+2. **插件与技能双层扩展（架构设计阶段）**
+   - Skill：以声明式说明、流程指引和引用资料为主，不应因安装 Skill 自动获得工具权限。
+   - Plugin：可注册运行时代码、Provider、Tool、Channel 或服务，必须有 manifest、版本、兼容范围、权限声明、生命周期和卸载清理。
+   - Bundle：优先用于 Skills、MCP 配置和静态资源等低权限扩展；只有必须运行时代码时才允许 Native Plugin。
+   - 核心仅提供稳定、版本化、最小化 SDK；插件不得依赖内部私有模块路径。
+   - 插件加载前校验来源、manifest、路径、依赖和权限；不可信插件不在主进程直接加载。
+
+3. **工具执行与工作区安全（PRD-04.5）**
+   - 工具调用统一经过 Policy Engine：身份、任务、工具、参数、工作区、风险级别、审批和执行环境均参与授权。
+   - 工作区路径必须规范化并防止路径穿越、符号链接逃逸；命令执行需超时、输出上限、环境变量过滤和进程终止策略。
+   - 将“工具前后快照/撤销”作为文件工具能力，不宣称可以撤销任意 Shell 副作用。
+   - 高风险动作应在执行前展示精确参数和影响范围；审批与工具调用摘要绑定。
+
+4. **长任务与可观察性（PRD-03/04/06）**
+   - 任务和运行记录持久化，支持暂停、取消、恢复、超时、用户接管和明确的终态。
+   - 统一事件 envelope：event_id、task_id、agent_id、session_id、sequence、occurred_at、event_type、schema_version、payload。
+   - UI 使用 SSE/事件订阅观察进度；断线后根据 cursor/sequence 补拉，不把 UI 连接生命周期等同于任务生命周期。
+   - 对计划任务/定时任务设置独立开关、审计、重复触发幂等键和用户可见的运行记录；V1 不必实现常驻调度器。
+
+5. **结果工件与撤销（PRD-06）**
+   - 结果不仅是文本，还可以是文件、报告、表格、代码变更、导出包等 Artifact。
+   - Artifact 需记录来源任务、创建 Agent、文件类型、摘要、大小、路径/存储 URI、版本、校验值和访问权限。
+   - 支持预览、版本差异、明确的保存/导出和可恢复历史；撤销仅覆盖系统明确托管的变更。
+
+6. **跨 Agent / 外部生态互操作（后续阶段）**
+   - 优先使用 MCP、A2A、ACP 等公开协议或薄适配器；外部协议 DTO 与内部领域模型分离。
+   - 任何外部 Agent、Gateway 或 Channel 均按不可信边界处理；身份认证、能力声明、权限映射、速率限制和审计不可省略。
+   - 避免首期同时支持所有协议；每个新增协议必须有明确用例、兼容测试和维护责任人。
+
+### 9.4 参考优先级
+
+| 优先级 | 参考项目 | 研究主题 | 对应 Bot 阶段 |
+| --- | --- | --- | --- |
+| P0 | DeepSeek Harness、OpenClaw | 插件生命周期、SDK 边界、Provider/Harness 可替换、Skills 与插件分层 | PRD-00 架构约束；后续插件接口设计 |
+| P0 | OpenSuperBot、Claude Code、DeepSeek-Reasonix | 权限策略、工作区隔离、计划审批、文件快照、撤销与命令风险 | PRD-03/04/04.5 |
+| P1 | Grok Bot、Hermes Studio、MindCenter | 多 Bot 工作台、待审批队列、任务总览、计划任务、记忆与技能管理 | PRD-05/06/06.5 |
+| P1 | OpenMAIC | 多 Agent 角色协作、长任务、结果编辑和导出 | PRD-05/06 |
+| P1 | Text-to-CAD | Skill/Plugin/CLI 组合、跨 Agent 分发、专业工具产物 | 后续技能生态 |
+| 仅历史参考 | DeepSeek-Reasonix | 代码代理交互和撤销思路 | 不作为依赖；项目已归档 |
+
+### 9.5 开源复用准入与风险补充
+
+- 仅“参考架构”时记录来源和设计启发；复制代码时必须固定 tag/commit、文件路径、许可证、版权声明、NOTICE、依赖树和本项目改动。
+- MIT 项目也要保留许可证和版权声明；仓库主许可证不能自动覆盖其中的第三方依赖、素材、模型或外部服务条款。
+- Claude Code、Grok Bot、MindCenter 等产品的公开功能说明只能用于设计参考；不将其闭源实现、商标、私有 API 或未公开协议当作可复用资产。
+- DeepSeek Harness 明确声明未完成安全审计，且插件/模型生成代码可能访问其进程可见的资源；其安全说明不能被解释为“内置沙箱足够安全”。Bot 应独立执行最小权限、隔离、备份和插件审查。
+- DeepSeek-Reasonix 已归档，不适合作为新依赖。
+- OpenClaw 和 DeepSeek Harness 的接口均处于快速演进生态；Bot 只学习其接口分层，不直接追随内部 API。外部兼容必须由 Bot 自己的版本化契约和适配器保证。
