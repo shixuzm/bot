@@ -9,7 +9,7 @@
 - [PRD-00 产品基础设定与架构边界](PRD-00.md) — 长期产品边界、架构和技术决策
 - [PRD-01 Python 项目骨架交付记录](PRD-01.md) — PRD-01 实际交付与验证记录
 - [PRD-02 Provider 接入与本地凭据存储](PRD-02.md) — Provider 接入、本地凭据存储切片与验收标准
-- [开源项目调研与复用决策](OPEN_SOURCE_RESEARCH.md) — GitHub/Gitee 候选仓库、许可证初筛、架构借鉴和复用准入标准
+- [开源项目调研与复用决策](OPEN_SOURCE_RESEARCH.md) — 多平台候选项目、许可证初筛、架构借鉴和复用准入标准
 
 ## 文档分工
 

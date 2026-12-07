@@ -1,7 +1,7 @@
 # 开源项目调研与复用决策
 
 > **调研日期：** 2026-12-08  
-> **范围：** GitHub、Gitee 可检索公开仓库及项目官方文档  
+> **范围：** GitHub、Gitee、GitLab、Codeberg/Forgejo、PyPI、官方项目文档与开放协议规范；按领域持续检索，不以单一平台或固定候选名单代表全网
 > **用途：** 为 Bot 的 Provider、MCP、Agent、审批、Worker 和任务编排提供候选参考  
 > **注意：** 本文是阶段性调研，不代表穷尽全网；仓库活跃度、许可证和版本均会变化，实际引入前必须再次核验。
 
@@ -103,13 +103,73 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 
 ## 5. 本轮检索边界与待办
 
-- 本轮公开检索覆盖 GitHub、Gitee 和项目官方文档；搜索结果不是穷尽全网，Gitee 上部分项目目前只能确认项目简介或镜像关系，尚不足以核实源码、上游来源和许可证，故只列为待核验候选，不作为采用依据。
+- 本轮检索覆盖 GitHub、Gitee、GitLab、PyPI 和官方协议/项目文档；Codeberg/Forgejo 已纳入检索范围，但本轮没有完成具体核心候选的源码和许可证核验。搜索结果不是穷尽全网，跨平台候选仍须按证据等级和准入流程复核。
 - 本轮新增重点候选包括 Cayu、AgentTeams、agentic-backoffice、llm_bridge、DeskAgent、BootAgent，以及 Gitee 上的 WorkWit-AI-Agent；WorkWit 页面自述 MIT，但上游来源和实际许可证尚待核验。DeskAgent 明确标注 AGPL-3.0 与 Plugin Exception；其他许可证均须在选定 commit 上重新核对 LICENSE/NOTICE。
 - 本轮没有从任何新仓库复制代码，也没有增加运行时依赖。
 - PRD-02、03、04、04.5、05、06 和 06.5 开始前，分别对对应候选仓库的具体 tag/commit、源码文件、测试、依赖和许可证做二次审查。
 - 公开发布前仍需生成完整第三方依赖许可证清单，并人工核对所有许可证义务；自动扫描只能作为辅助，不能替代法律/合规判断。
 
-## 6. 参考链接
+## 6. 多平台来源扩展与新增候选（2026-12-08）
+
+本节用于纠正早期调研过度依赖 GitHub 的问题。来源平台与项目上游必须分别记录：托管平台上的镜像、只读副本或同步仓库，不计为独立上游项目。平台检索结果仅用于发现候选，不能代替源码、提交历史、许可证和依赖核验。
+
+### 6.1 来源覆盖与证据等级
+
+| 来源 | 本轮覆盖情况 | 可用证据 | 当前限制 |
+| --- | --- | --- | --- |
+| GitHub | 已覆盖 | 仓库、源码、提交、Release、LICENSE、Actions | 仍需按具体候选逐项核验 |
+| Gitee | 已覆盖 | 项目页、仓库页面、部分 LICENSE/提交信息 | 镜像关系、文件级许可证及源码质量需进一步确认 |
+| GitLab | 已覆盖 | 项目页、Topics、更新时间、部分仓库元数据 | 需继续读取源码、LICENSE、默认分支和提交历史 |
+| Codeberg / Forgejo | 已纳入检索 | 平台及生态项目发现 | 本轮尚未确认足够的 Bot 核心候选；不能据此推断平台没有相关项目 |
+| PyPI | 已覆盖 | 包说明、版本、上传时间、Python 要求、SPDX/Classifier、依赖元数据 | PyPI 元数据不是完整代码审查；仍需核对 sdist/wheel、上游仓库和许可证文件 |
+| 官方项目文档/协议 | 已覆盖 | 规范文本、版本历史、迁移说明和安全要求 | 规范不是可直接复制的实现代码 |
+
+证据等级定义：
+
+- **A — 已核验实现**：已读取具体源码、测试、选定版本/提交、许可证及依赖；可进入复用评审，但仍须通过 Bot 自身测试。
+- **B — 元数据/文档已核验**：可确认项目存在、用途和部分许可证/版本信息；只能作为候选，不能据此复制代码。
+- **C — 发现线索**：仅搜索摘要、平台目录或项目自述；不得作为采用或许可证判断依据。
+- **D — 排除/仅观察**：镜像重复、与需求不匹配、维护/许可证/安全风险不明，或无法获取可靠源码。
+
+### 6.2 新增非 GitHub 候选
+
+| 来源与项目 | 已确认信息 | 对应 Bot 领域 | 当前决策与证据等级 |
+| --- | --- | --- | --- |
+| Gitee — [SGME 拾光记忆引擎](https://gitee.com/freehul/sgme) | Gitee 项目页可检索到 Python 记忆引擎，涉及跨会话/多 Agent 记忆、技能和知识库；项目页展示更新信息。 | PRD-03 会话/记忆、PRD-06 证据与知识 | **B：重点研究设计**。仍须选定 commit，核验 LICENSE、代码、测试、存储格式、备份/删除语义和依赖；未完成前不复制代码、不引入依赖。 |
+| Gitee — [WorkWit-AI-Agent](https://gitee.com/crane-in-clear-sky/WorkWit-AI-Agent) | Gitee 项目页自述 MIT，涉及 FastAPI、SQLite、多模型、MCP、沙箱和权限管理。 | PRD-03 审批、PRD-04 Worker、安全 | **B/C：待核验候选**。页面自述许可证不等于已核实 LICENSE；需要确认上游、文件内容、提交历史和许可证文本。 |
+| Gitee — [AI Helper](https://gitee.com/xiweicheng/ai-helper) | 项目页显示浏览器 Agent、MCP 工具和多 Agent 相关能力及提交/标签信息。 | MCP 工具接入、工具调用、外部集成 | **B：组件设计参考**。需确认当前维护状态、许可证、代码实际语言/架构和可独立复用边界。 |
+| Gitee — [a4agent](https://gitee.com/eogee/a4agent) | Gitee 页面显示多 Provider、MCP 和桌面任务管理；项目发布信息指向 GitHub 上游。 | PRD-02 Provider、PRD-06.5 桌面壳 | **B：镜像/上游对照**。不计为独立 Gitee 原创项目；以真实上游选定 commit 和许可证为准。 |
+| GitLab — [opencode-memory](https://gitlab.com/ghavenga/opencode-memory) | GitLab 项目页描述为 OpenCode 会话的持久化语义记忆 MCP Server，并显示项目创建/更新时间信息。 | PRD-03 会话记忆、MCP、SQLite/向量检索 | **B：候选**。尚未完成源码、LICENSE、依赖和数据删除/迁移审查；不得仅凭项目描述认定安全或可复用。 |
+| GitLab — [agents-govern-framework](https://gitlab.com/janipaijanen/agents-govern-framework) | 项目说明区分框架内容 CC BY-SA 4.0 与工具代码 MIT。 | PRD-03 TaskPackage 审批、审计治理 | **B：仅作治理设计参考**。内容与代码许可证不同；复制任何文件前必须按文件类别核验适用许可证和署名/相同方式共享义务。 |
+| PyPI — [py-agent-framework](https://pypi.org/project/py-agent-framework/) | PyPI 页面列出 0.2.1、MIT、Python >=3.11、Alpha；提供基于 PydanticAI 的 SQLite/PostgreSQL 会话持久化、上下文管理和生命周期扩展。 | PRD-03 会话持久化、上下文压缩、事件钩子 | **B：高相关候选**。其 API/版本较早且处于 Alpha；先检查 sdist、上游仓库、测试和与当前 PydanticAI 锁定版本的兼容性。优先比较设计，不直接替换现有实现。 |
+| PyPI — [mcp-agent](https://pypi.org/project/mcp-agent/) | 包页面描述 MCP 生命周期管理、可组合 Agent 模式及可选 Temporal 持久化工作流。 | MCP 生命周期、PRD-04 工作流恢复 | **B：生态候选**。须确认当前版本、许可证、上游源码、依赖规模和 Temporal 是否为必需依赖；不因功能覆盖而直接引入。 |
+| PyPI — [opencode-memory](https://pypi.org/project/opencode-memory/) | 包页面描述本地 SQLite 元数据、FAISS 向量检索、MCP 接入和文件锁。 | PRD-03 记忆存储、MCP | **B：实现候选**。须核验包维护者与 GitLab 项目是否同源、版本对应、许可证、向量索引备份及 API Key 处理。 |
+
+### 6.3 官方协议与标准来源
+
+- [MCP 官方规范仓库](https://github.com/modelcontextprotocol/modelcontextprotocol)：规范、JSON Schema 和官方文档的权威来源。以选定的规范版本为准，不把“最新版”与当前项目 SDK 已支持版本混为一谈。
+- [MCP 2026-07-28 规范](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/index.mdx)：本轮发现的规范版本包含无状态请求模型、每请求版本/能力元数据、server/discover 和 Tasks 扩展化等重要变化。Bot 当前依赖的 FastMCP/PydanticAI 版本是否支持这些变化必须单独核验，不能直接宣称已兼容。
+- [MCP 2025-11-25 规范](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2025-11-25/index.mdx)：保留为较早稳定版本的兼容性对照。
+- [MCP 官方 SDK 与版本说明](https://github.com/modelcontextprotocol/python-sdk)：用于检查 Python SDK 的 API、版本迁移和传输支持；SDK 版本不等于协议版本。
+- [PyPI](https://pypi.org/)：用于核对发布版本、Python 要求、依赖和发行包；最终仍需与上游源码仓库及 LICENSE 对照。
+
+### 6.4 对 Bot 计划的增量影响
+
+1. **PRD-02 Provider**：继续自有 Provider 契约；跨平台搜索没有提供足够证据支持更换现有抽象。下一步应以多个真实 Provider 的 OpenAI-compatible 差异和 Mock 契约测试为主，而不是引入大而全网关。
+2. **PRD-03 会话/记忆**：新增 SGME、py-agent-framework、opencode-memory 作为候选对照。先明确 Bot 自己的会话记录、摘要、记忆条目、索引、删除和导出边界；向量检索不是首期强制依赖。
+3. **PRD-03 审批治理**：agents-govern-framework 的双许可证结构提醒我们必须区分文档内容、工具代码和依赖许可证；不能只给整个仓库填写一个 SPDX 标签。
+4. **PRD-04 Worker/恢复**：mcp-agent 的可选 Temporal 路线可用于对照 durable workflow，但 Bot V1 仍先实现轻量本地状态持久化，不提前增加 Temporal 服务。
+5. **MCP 兼容性**：新增规范版本变化跟踪项。每次 SDK 升级都需建立协议版本、SDK 版本、传输方式和能力支持矩阵；旧版本兼容测试不能被“最新规范”替代。
+
+### 6.5 本轮未完成事项与禁止推断
+
+- Codeberg/Forgejo 本轮没有完成具体核心候选的源码与许可证核验；这表示证据不足，不表示没有合适项目。
+- Gitee/GitLab/PyPI 候选多数目前是 B 级或 C 级，不代表 A 级已核验实现。
+- 搜索平台的项目数量、更新时间和介绍文字不能替代实际代码审查；镜像不能重复计数。
+- 本轮没有复制第三方源码，没有增加运行时依赖，也没有批准任何新增依赖。
+- 任何候选进入实际采用前，必须记录确切仓库、上游关系、tag/commit、文件路径、许可证、NOTICE、依赖影响、漏洞检查和 Bot 自身测试结果。
+
+## 7. 参考链接
 
 - [PydanticAI](https://github.com/pydantic/pydantic-ai)
 - [PydanticAI Deferred Tools / Human-in-the-Loop](https://ai.pydantic.dev/deferred-tools/)
