@@ -191,3 +191,79 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 - [DeskAgent](https://github.com/deskagent-ai/community)
 - [BootAgent](https://github.com/MaimoryLab/BootAgent)
 - [WorkWit-AI-Agent（Gitee）](https://gitee.com/crane-in-clear-sky/WorkWit-AI-Agent)
+
+## 8. 本轮补充检索与技术路线收敛（2026-12-08）
+
+本轮重点检索 GitHub、Gitee、PyPI 与官方项目文档，新增关注本地优先执行引擎、任务恢复、PydanticAI 模型扩展和审批安全。搜索结果用于发现候选；以下结论区分已读取仓库/许可证与仅由项目文档描述的能力。
+
+### 8.1 新增候选与证据
+
+| 项目 | 已核验信息 | 对 Bot 的价值 | 决策 |
+| --- | --- | --- | --- |
+| [Taskloom](https://github.com/PlainJane20/taskloom) | 已读取仓库 README 与 LICENSE；仓库当前 LICENSE 为 MIT。项目描述 Python asyncio 引擎、SQLite WAL、工作流状态、审批、快照恢复、取消和凭据隔离。 | 与 Bot 的本地桌面 Agent、人工审批、Worker、持久化状态高度相关。 | **重点参考架构，不直接复制实现**。先研究其 SQLite 状态/事件、审批、原子文件操作和恢复测试；其 Tauri/React UI 不纳入 Bot 当前内核。 |
+| [agent-control-plane](https://github.com/jamarius-fortson/agent-control-plane) | 已读取 README、项目结构与 LICENSE；当前 LICENSE 为 MIT。项目描述零运行时依赖、SQLite 持久状态、DAG、审批、预算预留、操作登记与恢复。 | 可作为 PRD-03/04 轻量持久执行内核的对照样本。 | **重点研究最小实现**；先验证代码、测试和状态迁移，不直接引入依赖，也不因其支持 DAG 就把 DAG 加入 V1。 |
+| [DBOS Transact Python](https://github.com/DBOS-project/dbos-transact-py) | 已读取 README 与 LICENSE；当前 LICENSE 为 MIT。依赖 Postgres 提供持久工作流、队列、去重和并发控制。 | 适合未来需要多进程/分布式任务和长时间恢复时比较。 | **V1 暂不采用**。Bot 是本地优先应用，当前没有 Postgres 服务依赖；保留为 PRD-08 或规模化阶段候选。 |
+| [PydanticAI Deferred Tools](https://github.com/pydantic/pydantic-ai) | 官方文档提供 DeferredToolRequests/Results、ApprovalRequired、ApprovalRequiredToolset 与外部执行恢复机制。 | 可将模型提出的工具调用暂停并交给 UI/审批服务处理。 | **采用其作为 Agent 工具调用层的集成参考**；TaskPackage 级审批仍由 Bot 自己持久化和执行授权，不能仅依赖框架内存状态。 |
+| [PydanticAI Custom Models / Providers](https://ai.pydantic.dev/models/overview/) | 官方文档支持 OpenAICompatibleProvider、OpenAIChatModel 和自定义 Model。 | 避免 Bot 同时维护完整的 HTTP/SSE 模型协议层和 PydanticAI 模型层。 | **PRD-02.3 前必须完成集成 Spike**，比较原生兼容 Provider 与 Bot ModelClient 桥接；测试通过后确定唯一 Agent 调用路径。 |
+| [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | 已读取官方 SDK 仓库与 LICENSE；当前 LICENSE 为 MIT。官方 SDK 提供 MCP Client/Server，并覆盖 stdio、Streamable HTTP 等传输。 | 为 MCP 工具挂载提供标准协议实现，减少自定义协议维护。 | **继续使用官方 SDK**；按锁定 SDK 版本和目标 MCP 规范建立兼容矩阵，不能把 SDK 版本等同于协议版本。 |
+| [LiteLLM](https://github.com/BerriAI/litellm) | 官方文档描述统一 Provider 参数、错误映射、路由、重试、回退和成本追踪。 | 适合网关化、多部署路由和大量 Provider 接入。 | **V1 不引入 Gateway/Router**。只参考 Provider 能力矩阵和错误映射；当前 PRD 明确不做自动重试、故障转移和 Key 池。 |
+
+证据限制：
+- Taskloom 与 agent-control-plane 的 LICENSE 文件已读取，但这不等于完成全量依赖许可证审计或安全审计。
+- 对项目功能的判断主要来自仓库 README/官方文档；在复制任何代码前，仍需选定 commit 并逐文件检查源码、测试、NOTICE、依赖和安全记录。
+- 本轮没有从候选仓库复制代码，没有新增运行时依赖。
+
+### 8.2 技术路线建议（收敛版）
+
+| 层 | V1 建议 | 不建议现在采用 |
+| --- | --- | --- |
+| Agent Runtime | 保留 PydanticAI，负责 Agent loop、结构化输出和模型工具调用 | 同时引入 LangGraph、CrewAI 等第二套 Agent Runtime |
+| Provider 配置与管理 | Bot 自有 Profile、凭据引用、Registry、模型目录和能力来源模型 | 把 LiteLLM Gateway 当作 Bot 内核，或让 Agent 直接持有厂商 SDK |
+| Provider 执行 | 先验证 PydanticAI 原生 OpenAI 兼容 Provider；只有能力不足时再实现自定义 Model/Adapter | 在未完成集成 Spike 前，直接重写一套完整 HTTP/SSE 运行时 |
+| MCP | 官方 MCP Python SDK；工具白名单、最小权限和调用审计由 Bot 负责 | 自创 MCP 替代协议；默认信任任意远程 MCP Server |
+| TaskPackage / Approval | Bot 自有、版本化、持久化的领域模型与审批记录；审批绑定不可变快照摘要 | 仅依赖 Agent 框架内存态审批或客户端传来的 approved 标记 |
+| 本地任务存储 | 以 SQLite 作为 V1 持久化候选，事务更新状态、schema_version 迁移、事件记录和幂等键 | 首期引入 Postgres、Redis、消息代理或完整分布式工作流平台 |
+| Worker | 先同进程串行；通过稳定 Handler/Worker 契约执行；任务状态可恢复 | 首期并发 Worker、自动重试副作用、任意 Python 代码执行 |
+| 故障恢复 | 区分可安全重放、可幂等重放、结果未知需人工/外部核对三类操作 | 宣称外部副作用具有 exactly-once 保证 |
+| 桌面桥接 | UI 与内核通过版本化、可测试的应用接口隔离；GUI 决定后再选 JSONL/本地 HTTP 等传输 | 在 UI 框架未定前锁定 Tauri 或特定 IPC 机制 |
+
+### 8.3 对 PRD-02 的关键建议：避免双重模型抽象
+
+当前 Bot 已有 ModelClient、ProviderAdapter 和自有 ModelRequest/ModelResponse/ModelStreamEvent 契约，而 Agent 框架已选 PydanticAI。若同时实现一套完整 HTTP/SSE Adapter，又把结果转换成 PydanticAI Model，可能出现两套重复的请求、响应、流式事件与工具调用映射。
+
+建议按以下顺序决策：
+1. 保留现有 PRD-02.1 契约，不在未评估前删除或破坏已落地代码。
+2. 建立最小集成 Spike：用当前 Profile、Base URL、凭据引用和模型 ID 创建 PydanticAI OpenAICompatibleProvider + OpenAIChatModel，验证至少两个独立 OpenAI-compatible Mock 服务端。
+3. 同时评估将现有 ModelClient 包装为 PydanticAI 自定义 Model 的代价，重点覆盖工具调用、流式终态、usage、取消和错误语义。
+4. 选定一个 Agent 运行主路径；Provider Profile、凭据、安全校验和模型能力管理仍由 Bot 自己掌控。
+5. 只有目标 Provider 不满足 PydanticAI 原生适配能力时，才实现独立自定义 Model/Adapter；不得为“架构统一”重复造 HTTP/SSE 解析器。
+6. 任何方案都必须保证 Agent 核心不读取凭据明文、不依赖厂商 SDK 类型，并保留 Mock 测试能力。
+
+### 8.4 对 PRD-03/04 的关键建议：本地持久化与副作用治理
+
+参考 Taskloom、agent-control-plane、DBOS 和 PydanticAI Durable Execution 后，建议 V1 采用渐进式持久化：
+- TaskPackage、版本快照、审批决定、Worker 指派、步骤状态、结果引用和审计事件写入本地持久化存储。
+- SQLite 作为首期候选，明确事务边界、WAL/备份策略、schema_version 和迁移失败回滚；配置/凭据存储与任务数据库可分开，不能假设跨文件事务。
+- 关键状态变更使用事务和唯一约束；为任务提交、审批决定和分派操作设计幂等键，重复请求返回既有结果或明确冲突。
+- 执行前持久化“即将执行”状态；执行完成后持久化结果。进程在外部副作用后、写入完成状态前崩溃时，标记为结果未知/待核对，不自动重放。
+- 对可重放的纯计算步骤、具备幂等键的操作、不可安全重放的外部副作用分别定义恢复策略。
+- V1 不引入自动重试；后续若增加重试，必须按操作类别设置幂等性、退避、次数上限和人工恢复策略。
+- 保持 PRD-04 首期同进程串行 Worker；SQLite 持久化不意味着必须立即实现并发队列或分布式 Worker。
+
+### 8.5 对审批与工具安全的关键建议
+
+- TaskPackage 级批准与工具调用级批准是两层控制：前者批准任务目标/计划/约束，后者对高风险具体副作用再次设闸。
+- 审批记录绑定 task_id、package_version、canonical_digest、policy_version、decision、reviewer、created_at、expires_at；修改任何影响执行的字段后旧批准失效。
+- 执行端必须重新读取持久化审批记录并验证摘要、版本、有效期、授权范围和当前策略；不接受客户端单方面提交 approved=true。
+- PydanticAI Deferred Tools 可作为工具暂停/恢复的集成机制，但不是 Bot 的授权系统。
+- MCP Server、工具定义、工具参数、工具结果和模型生成内容均按不可信输入处理；使用工具白名单、参数 schema、最小权限、凭据隔离和审计。
+- 不把“用户批准”误当作沙箱。执行任意命令、访问文件或网络仍需独立的路径限制、命令白名单、超时、资源限制和进程隔离设计。
+
+### 8.6 下一步验证任务
+
+1. PRD-02.3 开始前完成 PydanticAI 原生 Provider 与自有 ModelClient 桥接的 Spike，并形成 ADR。
+2. PRD-03 编写前，基于 SQLite 设计 TaskPackage/ReviewDecision/TaskEvent 的最小持久化模型和迁移策略。
+3. PRD-03/04 明确外部副作用的未知结果状态、幂等键与恢复/人工核对流程。
+4. PRD-04.5 再评估子进程隔离、资源限制和沙箱后端；不将进程隔离等同于完整安全沙箱。
+5. PRD-05 前评估群聊消息的持久化、顺序、关联 ID 和权限，不提前引入消息代理。
+6. MCP SDK 升级前核验协议版本、传输支持、API 迁移、兼容测试与安全公告。
