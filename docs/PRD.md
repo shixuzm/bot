@@ -639,3 +639,14 @@ V1 交付前至少满足：
 - **结果工件：** 任务结果支持文本以外的 Artifact，记录来源任务、Agent、类型、摘要、大小、校验值、版本和权限，支持预览、差异和导出。
 - **协议互操作：** MCP、A2A、ACP 等通过独立适配器接入；外部协议 DTO 与内部领域模型分离，不让单一协议绑定核心领域模型。
 - **范围约束：** V1 不因参考产品而提前加入常驻多 Bot、云端 VM、定时任务系统、完整桌面 UI、复杂 DAG 或多协议全覆盖。先完成 PRD-02 Provider、PRD-03 任务审批、PRD-04 Worker 的可靠基础，再分阶段扩展。
+
+
+### 16.8 名称确认后的参考项目映射（2026-12-08）
+
+用户确认参考项目名称为 BinLiAI、Omarchy AI、OpenClaw。该确认用于修正开源调研名称，不代表三个项目均已定位或被 Bot 采用。
+
+- **Omarchy AI**（[omribenami/Omarchy-AI](https://github.com/omribenami/Omarchy-AI)，仓库声明 MIT，README 标注 pre-alpha）：其后台 Task Runtime、任务计划与 Worker 路由、证据驱动的完成验证、风险操作人工审批和桌面任务入口，作为 PRD-03/04/04.5/06.5 的设计参考。Bot 应吸收“验收证据而非模型自述”“风险操作先审批”等原则；不移植其 Omarchy/Hyprland 专属系统控制，也不因其实现而提前引入桌面依赖。
+- **OpenClaw**（官方上游 [openclaw/openclaw](https://github.com/openclaw/openclaw)，仓库声明 MIT）：其 Gateway 控制面、会话/事件/渠道管理、Provider/Harness 插件化、Tools/Skills/Plugins 分层及沙箱安全边界，作为 PRD-00 和后续插件/渠道阶段参考。Bot 继续使用 Python 内核和自有版本化契约，通过 Adapter 实现外部兼容；不依赖 OpenClaw 内部 API，也不将其整体运行时引入 V1。
+- **BinLiAI**：已确认名称拼写，但尚未找到可唯一确认的公开仓库。未取得链接前不推断其功能、许可证或架构，不列为可复用项目。
+
+以上均为调研结论，不是功能实现状态。任何代码复用或依赖引入，必须先固定 tag/commit，核对 LICENSE/NOTICE、传递依赖、安全风险和 Bot 的兼容性测试。
