@@ -12,11 +12,12 @@ PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正�
 
 | 子项 | 当前状态 | 下一步验收重点 |
 | --- | --- | --- |
-| PRD-02.1 内部契约 | 基础代码存在；CI 已运行 Provider 契约边界自检 | 对照本文件第 4 节逐项审查类型、默认值、流终态、取消语义、敏感字段序列化和兼容性；通过后才能关闭 02.1 |
+| PRD-02.1 内部契约 | 基础代码存在；CI 已运行 Provider 契约边界自检 | 对照本文件第 5 节逐项审查类型、默认值、流终态、取消语义、敏感字段序列化和兼容性；通过后才能关闭 02.1 |
 | 本地 Profile/凭据存储 | SecureStore、EncryptedFileCredentialBackend、ConfigRepository 已存在；有单元测试和自检 | 单独完成密钥权限/丢失、损坏文件、并发写入、事务恢复、缓存隔离、凭据日志泄漏和数据迁移审查 |
 | PRD-02.2 Registry | 未实现 | 先定义 Provider/Gateway Route 的注册类型、重复注册、未知协议、协议发现和注册生命周期，再实现 Mock 测试 |
-| PRD-02.3 Agent/路由集成 Spike 与 OpenAI Chat 路径 | 未实现 | 先验证 PydanticAI 原生 OpenAI-compatible 路径与 Bot 统一路由边界；随后实现内置 Provider Route 和外部 Gateway Route 的最小请求/响应、SSE、超时/取消/错误映射；至少两个独立 Mock 服务端 |
-| PRD-02.4 Router/Factory | 未实现 | 根据显式 Route/Profile 解析路由目标，组合 Registry、CredentialBackend 与 Provider/Gateway Adapter；Agent 不读取凭据或判断协议 |
+| PRD-02.3-A 集成 Spike（决策门） | 未实现 | 对照 PydanticAI 原生 OpenAI-compatible Model/Provider 与 Bot 自有契约桥接；两个独立 Mock 服务端验证工具调用、流式、Usage、取消、错误、凭据与资源生命周期；形成唯一主路径 ADR |
+| PRD-02.3-B OpenAI Chat Adapter | 未实现 | Spike 通过后实现内置 Provider 与可选 Gateway 的最小请求/响应、SSE、超时/取消/错误映射；同协议复用 Adapter，不重复解析实现 |
+| PRD-02.4 Router/Factory/ResolvedModel | 未实现 | 模型获取阶段解析一次 Route/Profile，产生固定目标 ResolvedModel；后续普通/工具续答/流式调用复用；配置变更需显式重新获取 |
 | PRD-02.5/02.6 Catalog 与 Capability | 未实现 | 可选目录、手动模型、UNKNOWN 状态、来源优先级、缓存与用户覆盖 |
 | PRD-02.7 DeepSeek 额度状态 | 未实现 | 只读官方额度接口、手动刷新、字段真实性和缓存失败策略 |
 | PRD-02.8 总体验收 | 未开始 | 完整测试、文档、CI 和无阻断级审查 |
@@ -39,7 +40,7 @@ PRD-02 完成后应具备：
 - 对明确提供官方额度查询接口的 Provider 提供只读状态查询；首个目标为 DeepSeek，不扩展为计费或成本管理。
 - 有独立 Mock 服务端契约测试、错误测试和 CI。
 
-## 2. 外部接口兼容性原则
+## 3. 外部接口兼容性原则
 
 核心原则：
 
@@ -55,7 +56,7 @@ PRD-02 完成后应具备：
 | 模型目录 | `/v1/models` 等兼容端点 | 可选；不是调用模型的前置条件 |
 | 扩展 | Adapter + Registry | 新协议不得侵入 Agent 核心 |
 
-### 2.1 兼容性边界
+### 3.1 兼容性边界
 
 “OpenAI 兼容”只说明请求/响应具有一定格式兼容性，不代表工具调用、图片输入、推理参数、流式事件和错误格式完全一致。
 
@@ -66,7 +67,7 @@ PRD-02 完成后应具备：
 - 若使用厂商 SDK，必须封装在独立 Adapter 内。
 - 服务商 API 变更应尽可能限制在对应 Adapter。
 
-## 3. 领域对象与职责
+## 4. 领域对象与职责
 
 | 组件 | 职责 | 不负责 |
 | --- | --- | --- |
@@ -82,7 +83,7 @@ PRD-02 完成后应具备：
 
 凭据通过独立 CredentialBackend/Secret Provider 抽象读取。PRD-02 不应把密钥明文放进普通 Profile 序列化、模型元数据、日志或异常文本。
 
-## 4. 统一接口设计要求（PRD-02.1）
+## 5. 统一接口设计要求（PRD-02.1）
 
 交付：
 
@@ -121,7 +122,7 @@ PRD-02 完成后应具备：
 - 默认兼容层接受 OpenAI 风格 `model` 别名；非默认协议返回 `UnsupportedProtocolError`。
 - 普通响应和流式响应都有明确结束、错误和取消语义。
 
-### 4.1 当前内部请求与流事件约束（PRD-02.1）
+### 5.1 当前内部请求与流事件约束（PRD-02.1）
 
 - `ModelRequest.model_id` 去除首尾空格后不能为空；`messages` 至少包含一条消息。
 - 当前消息角色限定为 `system`、`user`、`assistant`、`tool`；消息内容当前仅为字符串。
@@ -135,7 +136,7 @@ PRD-02 完成后应具备：
 - PRD-02.1 不解析多模态消息部件、工具调用结构或其他协议专有事件。
 - 明确 PRD-02 CredentialBackend/ConfigRepository 如何接入，不将存储实现耦合到 Adapter。
 
-## 5. 实施切片与验收
+## 6. 实施切片与验收
 
 ### PRD-02.1：统一接口定义
 
@@ -147,11 +148,13 @@ PRD-02 完成后应具备：
 
 验收：Mock Adapter 可注册和检索；重复注册行为确定且有测试；未知协议返回明确异常；Registry 不依赖具体 Provider 名称。
 
-### PRD-02.3：OpenAI Chat 兼容 Adapter
+### PRD-02.3：PydanticAI 集成 Spike 与 OpenAI Chat 执行路径
 
-首期唯一正式实现协议。
+本切片先执行 02.3-A Spike 决策门，再执行 02.3-B Adapter。Spike 未通过前不得开始完整 HTTP/SSE Adapter，也不得并行维护两套 Agent 模型调用主路径。
 
-交付：普通文本请求、流式响应、自定义 Base URL、API Key、自定义 Header、模型 ID、超时和错误映射。
+**02.3-A Spike：** 对照 PydanticAI 原生 OpenAI-compatible Model/Provider 与 Bot 自有契约桥接路径；至少两个独立 Mock 服务端覆盖普通请求、工具调用及续答、流式文本/工具调用、Usage、正常终态、错误、断流、超时、取消、自定义 Header、凭据脱敏、并发和资源关闭。输出唯一主路径 ADR、依赖/API 兼容结论和迁移影响。
+
+**02.3-B Adapter：** 首期唯一正式实现 OpenAI Chat Completions 兼容协议；支持普通请求、流式响应、自定义 Base URL、API Key、自定义 Header、模型 ID、超时和错误映射。Provider 与 Gateway 使用相同协议时复用 Adapter/传输基础设施；只有协议行为确有差异才拆分 Adapter，不因目标身份不同而复制解析逻辑。
 
 验收：
 
@@ -163,11 +166,13 @@ PRD-02 完成后应具备：
 
 OpenAI Responses、Anthropic Messages、Gemini Native 在本阶段只保留扩展点或协议标识；没有独立实现和测试前不得标记为可用。
 
-### PRD-02.4：Provider Factory
+### PRD-02.4：Model Router、Provider Factory 与 ResolvedModel
 
-交付：读取 Profile、校验配置、从 Registry 选择 Adapter、安全获取凭据并创建统一客户端。
+交付：读取显式 Route；验证目标 Profile、协议、模型映射、能力和安全策略；从 Registry 取得 Adapter；通过 CredentialBackend 建立受控凭据句柄；在模型获取/选择阶段生成固定 ResolvedModel。Router 不进入每次生成请求的调用路径。
 
-验收：有效 Profile 可创建客户端；Agent 不自行判断协议或读取 API Key；缺失凭据、无效配置和不支持协议均返回明确错误；Factory 不承担额度或故障转移。
+ResolvedModel 固定 Route ID、目标类型、目标 Profile ID、协议、上游 model_id/映射、配置版本/快照标识和凭据引用；不得包含凭据明文。具体 DTO 可在 Spike 后依据真实 PydanticAI API 调整，但固定目标、不可隐式改绑和可控释放语义不得改变。
+
+验收：同一 ResolvedModel 的多轮普通调用、工具调用续答和流式请求复用固定目标；spy/counter 证明后续调用不再触发 Router；普通配置变化不改变旧绑定，显式重新获取才生效；凭据撤销阻断旧绑定请求，目标失败不自动切换；Client/Provider 关闭和并发安全有测试。
 
 ### PRD-02.5：模型目录与元数据规范化
 
@@ -238,7 +243,7 @@ OpenAI Responses、Anthropic Messages、Gemini Native 在本阶段只保留扩�
 - CI 成功，文档与实现一致。
 - 最终审查不存在未解决的阻断级问题。
 
-## 6. 目标目录结构（非强制迁移清单）
+## 7. 目标目录结构（非强制迁移清单）
 
 以下仅为目标结构示意。实施前必须审查当前源码，避免重复造轮子或不必要迁移：
 
@@ -266,7 +271,7 @@ python/
         └── test_capabilities.py
 ```
 
-## 7. PRD-02 总体验收清单
+## 8. PRD-02 总体验收清单
 
 - [ ] Provider、Protocol、Adapter 职责清晰。
 - [ ] 内部模型接口不暴露厂商 SDK 类型。
@@ -290,18 +295,18 @@ python/
 
 **全部满足且审查通过后，PRD-02 才能标记为正式完成。**
 
-## 8. 明确不在 PRD-02 范围
+## 9. 明确不在 PRD-02 范围
 
 - OpenAI Responses、Anthropic Messages、Gemini Native 的完整 Adapter。
 - 自动故障转移、负载均衡、限流、熔断和 Key 池。
 - 除 PRD-02.7 明确限定的只读额度状态查询外，计费、成本管理和成本看板。
 - TaskPackage、人工审查、Worker、群聊、结果汇聚、桌面 UI 和远程 Worker。
 
-## 9. 开源参考与许可证规则
+## 10. 开源参考与许可证规则
 
 每个开发切片开始前，根据实际问题调研 GitHub/Gitee 项目及官方协议文档。至少核查仓库存在性、维护状态、许可证、关键源码、测试和依赖引入成本。参考架构不等于复制代码；复制代码或引入依赖前必须重新审计许可证和义务。
 
-### 9.1 本轮开源调研对 Provider 阶段的约束
+### 10.1 本轮开源调研对 Provider 阶段的约束
 
 - LiteLLM 用于研究多 Provider 参数映射、错误归一化和支持矩阵；其许可证元数据当前为 NOASSERTION，未经许可证专项核验不得复制源码或加入依赖。
 - llmai（Apache-2.0）仅作为共享消息/响应契约的设计参考；先比较现有 Bot 契约，不为追求覆盖厂商数量而替换内部模型。
@@ -309,7 +314,7 @@ python/
 - Provider 首期仍只实现 OpenAI Chat Completions 兼容 Adapter；Responses、Anthropic Messages、Gemini Native 不提前标记可用。
 - 详细候选、仓库状态、许可证初筛与后续 PRD-03/04 的借鉴映射见 [开源项目调研与复用决策](OPEN_SOURCE_RESEARCH.md)。
 
-### 9.2 PRD-02 开源复用验收补充
+### 10.2 PRD-02 开源复用验收补充
 
 - [ ] 明确每项复用是“概念参考”“协议依赖”还是“源码复制”，不得混为一谈。
 - [ ] 新增依赖必须说明解决的问题、版本、许可证、传递依赖和安全扫描结果。
@@ -317,7 +322,7 @@ python/
 - [ ] Provider 兼容测试至少覆盖两个独立 Mock 服务端；不能以单一官方服务成功代替。
 - [ ] 未经许可证核验的仓库不得复制源码或纳入运行时依赖。
 
-## 10. 执行规则
+## 11. 执行规则
 
 1. `main` 是唯一长期分支，正式开发直接提交 `main`；不要求创建 GitHub PR。
 2. 未经用户明确要求，不创建任何新分支；开发、文档整理和常规测试直接在 `main` 进行。不得擅自删除既有分支；清理前必须检查有效修改并取得用户明确授权。
@@ -328,11 +333,11 @@ python/
 7. 不把本地凭据实验性代码视为已验收，也不将 PRD-02 计划整理视为 PRD-02 实现完成。
 
 
-## 11. Provider 接入层兼容性、安全与可靠性补充
+## 12. Provider 接入层兼容性、安全与可靠性补充
 
 本节补充 PRD-02 的跨服务兼容性与网络边界要求。它不扩大首期协议范围：PRD-02.3 仍只正式实现 OpenAI Chat Completions 兼容协议。
 
-### 11.1 公共接口稳定性与版本策略
+### 12.1 公共接口稳定性与版本策略
 
 - 内部契约不暴露 httpx、OpenAI SDK 或其他厂商 SDK 的请求/响应对象。
 - Profile、ModelRequest、ModelResponse、StreamEvent、ModelMetadata 和错误码均应有明确字段语义与默认值。
@@ -342,7 +347,7 @@ python/
 - 未知服务端响应字段可忽略，但必需字段缺失、类型错误或语义冲突必须返回稳定错误。
 - 对服务端新增的错误码，应保留可诊断的安全摘要并映射到稳定内部错误类别，不将原始敏感响应直接写入日志。
 
-### 11.2 HTTP 请求与网络安全
+### 12.2 HTTP 请求与网络安全
 
 - Base URL 必须解析并校验 scheme、host、port 和路径；默认只允许 HTTPS。允许 HTTP 时仅限用户明确配置的本机/可信局域网场景，并给出明示风险。
 - 禁止 URL 中嵌入用户名、密码或 API Key；凭据只能通过受控 Header 注入。
@@ -353,7 +358,7 @@ python/
 - TLS 证书验证默认开启，不提供静默关闭校验的路径。
 - 错误信息不得回显完整请求 Header、凭据、完整敏感 URL 或未经筛选的服务端响应正文。
 
-### 11.3 SSE 流式处理契约
+### 12.3 SSE 流式处理契约
 
 - 按 SSE 事件边界解析，不假设一次网络读取对应一个完整事件。
 - 正确处理分片、换行、注释行、空行、UTF-8 多字节字符和末尾未完整事件。
@@ -363,7 +368,7 @@ python/
 - 若服务端返回 usage，按契约发出 usage 事件；缺失用量不得推算。
 - 流事件必须遵守 4.1 的唯一 start、唯一 terminal 和终态后禁止继续发事件规则。
 
-### 11.4 重试与幂等边界
+### 12.4 重试与幂等边界
 
 - PRD-02 首期不自动重试模型生成请求，避免重复计费、重复生成或重复副作用。
 - 连接建立前失败与请求已发送后的超时必须区分；后者不能推断服务端没有执行。
@@ -371,7 +376,7 @@ python/
 - 模型目录 GET 请求可采用有限重试，但必须有总耗时上限；额度查询仍由用户手动触发，重试策略不得形成后台轮询。
 - 任何重试都不得重放不安全的自定义操作或未经确认的请求体。
 
-### 11.5 凭据存储专项验收
+### 12.5 凭据存储专项验收
 
 本地 Profile/凭据存储与 HTTP Adapter 分开测试，并在 Factory 集成时验证端到端秘密生命周期：
 - 密钥文件创建采用安全权限；已有文件权限异常时明确报错或提示修复，不静默继续。
@@ -381,7 +386,7 @@ python/
 - CredentialBackend 操作失败时不得留下“Profile 已保存但凭据引用失效”的静默不一致；需要定义补偿或恢复步骤。
 - 测试使用临时目录和测试密钥，不读取用户真实凭据。
 
-### 11.6 模型目录与缓存一致性
+### 12.6 模型目录与缓存一致性
 
 - 模型目录刷新应设置超时、响应大小限制和数据校验。
 - 目录刷新失败时保留最后一次有效快照，并记录更新时间、陈旧状态和错误类别。
@@ -390,7 +395,7 @@ python/
 - 缓存格式需版本化；升级失败时保留旧缓存或隔离损坏文件。
 - 能力覆盖按字段独立保存，刷新目录不得覆盖用户覆盖值。
 
-### 11.7 Provider 专项测试矩阵
+### 12.7 Provider 专项测试矩阵
 
 | 类别 | 必测场景 | 预期结果 |
 | --- | --- | --- |
@@ -405,7 +410,7 @@ python/
 | 目录 | 缺失端点、字段缺失、未知字段、刷新失败、缓存损坏 | 手动模型仍可用，旧缓存按规则保留 |
 | 额度 | 成功、未授权、限流、超时、字段缺失 | 仅呈现官方实际提供字段，失败保留缓存 |
 
-### 11.8 PRD-02 切片完成定义补充
+### 12.8 PRD-02 切片完成定义补充
 
 每个 02.x 切片除原验收标准外，还必须提交：
 - 变更文件清单和公共接口差异。
@@ -417,7 +422,7 @@ python/
 
 02.1 必须先审查现有契约，再确认稳定性等级；不得为了提前满足后续需求一次性加入未验证的工具调用、多模态或其他协议专有字段。
 
-### 11.9 PydanticAI 集成与 Provider 执行路径决策门
+### 12.9 PydanticAI 集成与 Provider 执行路径决策门
 
 当前 Bot 已有自有 ModelClient、ProviderAdapter 和统一请求/响应/流事件契约；Agent Runtime 已选 PydanticAI。为避免同时维护两套完整模型抽象，PRD-02.3 实现真实 HTTP Adapter 前必须完成一次最小集成 Spike。
 
@@ -440,7 +445,7 @@ Spike 必须覆盖：
 - PydanticAI 的 Deferred Tools/ApprovalRequired 可用于工具级暂停，但 TaskPackage 级审批、审批持久化、授权校验和审计仍由 Bot 控制。
 
 
-## 11.10 混合模型转接路由实施与验收
+### 12.10 混合模型转接路由实施与验收
 
 ### 目标架构
 
@@ -517,9 +522,9 @@ PydanticAI Agent Runtime 持有并复用
 - [ ] V1 不实现自动故障切换、负载均衡、熔断、自动模型降级或公共网关部署。
 
 
-### 11.11 模型获取时解析与固定路由复用（确认决策，2026-12-08）
+### 12.11 模型获取时解析与固定路由复用（确认决策，2026-12-08）
 
-本节进一步明确 11.10 的路由执行时机：**路由只在获取/解析模型时执行一次；模型获取成功后，后续调用复用该次解析结果。** Model Router 不是每次生成请求都重新运行的动态路由器。
+本节进一步明确 12.10 的路由执行时机：**路由只在获取/解析模型时执行一次；模型获取成功后，后续调用复用该次解析结果。** Model Router 不是每次生成请求都重新运行的动态路由器。
 
 #### 生命周期
 
@@ -566,3 +571,34 @@ PydanticAI Agent Runtime
 - [ ] 资源生命周期、关闭和并发使用行为有测试。
 
 此决策不要求 Router 自己代理每一次模型 HTTP 请求。若 Spike 证明 PydanticAI 原生模型可以安全持有已解析的目标和凭据注入边界，则优先采用该方式；Bot 仍拥有模型解析、配置、安全和生命周期控制权。
+
+
+#### 12.11.1 固定快照与配置更新规则
+
+- ResolvedModel 至少固定 Route ID、目标类型、目标 Profile ID、协议、上游 model_id、模型别名映射、配置版本/快照标识和能力快照。可以采用不可变 DTO 加非序列化运行时句柄。
+- 默认 Route、Profile 地址/Header/协议、模型映射或目录刷新发生普通变更时，不得后台重解析或改变既有 ResolvedModel；只有显式切换模型、刷新绑定或重建 Agent 才创建新结果。
+- 模型目录刷新只更新目录缓存，不改变既有绑定；服务端删除旧模型时，旧绑定应返回明确 ModelNotFound/稳定错误。
+- 配置快照可用于审计，但运行时 Model、HTTP Client、秘密和可复用认证 Header 不得序列化进普通配置或 SQLite。
+
+#### 12.11.2 凭据轮换与撤销
+
+- ResolvedModel 只持有 CredentialRef 或受控句柄，不持有 API Key、Authorization 或敏感 Header 明文。
+- 同一 CredentialRef 的秘密轮换可以在实际请求时读取新值，但不能改变目标 Profile、协议或 model_id。
+- 凭据撤销、禁用、丢失或权限失效必须阻断旧 ResolvedModel 的后续请求；不得回退到其他凭据或 Route。
+- 凭据获取、刷新和异常路径不得将秘密写入日志、repr、异常、快照或测试报告。
+
+#### 12.11.3 生命周期与并发
+
+- Agent/会话容器持有 ResolvedModel；若底层 HTTP Client 由多个 Agent 共享，则由应用级 Provider Runtime/Client Pool 持有并管理，ResolvedModel 只引用受控句柄。
+- 提供幂等 close/aclose；关闭后调用返回稳定的资源已关闭错误。
+- 验证 Model/Provider/HTTP Client 的异步并发安全；不能证明安全时使用受控串行化或独立实例。
+- 取消、超时、异常和流中断路径必须关闭响应流并释放连接；关闭 Agent 不得遗留后台任务。
+
+#### 12.11.4 必测场景补充
+
+- Router 解析计数为 1；同一 ResolvedModel 的多轮、工具续答和流式调用均不增加解析计数。
+- 修改默认 Route、Profile 地址/协议/模型映射或刷新目录后，旧对象仍访问旧目标；显式重新获取后的新对象访问新目标。
+- 同一 CredentialRef 轮换后仍访问同一目标并使用新秘密；撤销后请求失败且备用 Mock 收到零请求。
+- 目标离线、认证失败、模型被删除时按原绑定报错，不发生自动切换。
+- Agent/会话关闭后 Client/连接池关闭；重复关闭安全；关闭后调用被拒绝。
+- 并发、单请求取消、流中取消和异常中止均无资源泄漏或终态错乱。
