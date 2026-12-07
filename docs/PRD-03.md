@@ -3,7 +3,7 @@
 > **文档定位：** V1 任务领域模型、持久化、人工审批和恢复机制专项计划。  
 > **状态：** 计划已细化；待开发。  
 > **上位需求：** [项目总 PRD](PRD.md) · [产品基础与架构边界](PRD-00.md)。  
-> **参考研究：** [开源项目调研与复用决策](OPEN_SOURCE_RESEARCH.md) 第 7 节 Agent Autoloop，以及 PydanticAI Deferred Tools、Cayu、LangGraph 等候选。  
+> **参考研究：** [开源项目调研与复用决策](OPEN_SOURCE_RESEARCH.md) 第 10 节 Agent Autoloop，以及 PydanticAI Deferred Tools、Cayu、LangGraph 等候选。  
 > **前置阶段：** PRD-02 统一模型调用接口可用；PRD-02 的凭据安全验收不得被本阶段绕过。
 
 本文件定义 PRD-03 的计划和验收标准，不代表功能已实现。实现前仍须审查当前代码、依赖和 SQLite 存储边界。
