@@ -737,3 +737,30 @@ V1 交付前至少满足：
 - 观测：敏感字段脱敏、事件关联、断线补拉、Trace 不改变业务执行结果。
 
 以上任务仅补充未来阶段的设计和验收要求，不表示相关功能已经实现。
+
+### 16.11 Pachat 与 Pachca OpenAPI 参考补充（2026-12-08）
+
+本节新增两类不同性质的参考，不能混为同一开源项目：Pachat 是非开源的多 Agent 协作产品，只作产品/交互机制参考；Pachca OpenAPI 是 MIT 根许可证的公开仓库，可作接口契约、工具生成和 Agent 集成工程参考。两者均不自动成为 Bot 的运行时依赖。
+
+| 项目 | 参考内容 | Bot 映射 | 当前决策 |
+| --- | --- | --- | --- |
+| [Pachat](https://pachat.ai/) | 不同 Agent 在同一群组协作、任务分工与交接、指定 Agent 交叉检查、人工作最终决定、最小化共享信息 | PRD-05 内部群聊/Worker 协作；PRD-03 Approval；未来渠道/协作 UI | 官方明确不是开源软件；只参考产品机制，不复制其服务端实现，不将云端群组协作变成 V1 前置依赖 |
+| [Pachca OpenAPI](https://github.com/pachca/openapi) | TypeSpec 单一接口源生成 OpenAPI、SDK、CLI、MCP 工具清单、Agent Skills 和 n8n 集成；统一生成检查 | PRD-02 Provider/外部 API Adapter；PRD-00 版本化契约；未来 PRD-05 渠道 Adapter | 根 LICENSE 为 MIT；只抽取契约优先、生成一致性和权限描述思路；不直接接入 Pachca 企业通讯服务，也不引入其整套 Bun/TypeScript 工作区 |
+
+#### 对 Bot 的具体约束
+
+1. **多 Agent 协作不是多模型并发广播：** 可借鉴 Pachat 的群组线程、角色分工、交接和 Reviewer 机制；Bot 仍以自有 TaskPackage、WorkerContract、消息事件和结果汇聚契约为准。
+2. **人工决策保留在内核：** 任何会产生外部副作用的动作必须由 Bot 自有 Policy/Approval 链路控制；第三方协作界面不能成为绕过审批的授权来源。
+3. **信息最小化共享：** Agent 群组只传递完成当前任务所需的上下文、证据和引用；凭据、账户信息及无关私密数据不得因协作而广播。
+4. **契约优先于手写多份接口：** 参考 Pachca OpenAPI 的 TypeSpec → OpenAPI → SDK/CLI/MCP Manifest 生成链；Bot 当前仍以 Python/Pydantic 领域契约为主，不为此更换主技术栈。若未来引入生成式接口定义，必须先明确唯一事实源、生成物检查和版本兼容策略。
+5. **权限随身份和作用域变化：** 外部 MCP 工具清单应反映授权主体、Token scope 和服务端权限；Bot 不能仅凭工具名称或 Agent Skill 描述推断用户拥有执行权限。
+6. **外部集成后置：** Pachca 企业通讯 API/MCP 属于具体第三方渠道集成，不属于当前 V1 必需功能；只有用户明确需要该渠道时再评估接入。
+
+#### 验收方向
+
+- 群组协作：验证消息角色、线程关联、任务交接、Reviewer 反馈和人工决策可追溯；不能仅凭多个 Agent 已发言判定任务完成。
+- 信息边界：验证不同用户/Agent/群组之间的上下文隔离，敏感字段默认不共享，外部消息按不可信输入处理。
+- 接口生成：若采用契约生成，CI 必须检查 OpenAPI、SDK、CLI 和 MCP manifest 与唯一接口源同步；生成差异不得静默进入发布。
+- 授权一致性：工具描述、Token scope、服务端角色和 Bot Policy 不一致时必须拒绝或明确提示，不得静默扩大权限。
+
+以上内容仅新增参考与未来设计/验收方向，不代表 Bot 已实现群聊协作、外部 Pachca 集成或契约生成流水线。
