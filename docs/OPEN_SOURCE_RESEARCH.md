@@ -372,3 +372,76 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 2. OpenClaw 已从“OpenClaw 2.0”更正为官方项目 openclaw/openclaw；后续只用 OpenClaw 指代该上游。
 3. BinLiAI 虽已确认用户给出的拼写，但目前仍未能唯一定位仓库。名称确认不等于项目来源已确认。
 4. 本次只更新调研与需求映射，没有复制第三方代码、增加依赖或声称相关能力已经实现；实施前仍需固定版本并完成安全、许可证和兼容性审查。
+
+### 9.7 全网扩展检索：Agent Runtime、可靠任务、协议与治理（2026-12-08）
+
+本节补充本轮对 GitHub 官方仓库、项目 README 与官方文档的检索。检索范围覆盖 Agent SDK/Harness、工作流持久化、沙箱、MCP/A2A、可观测性、长期记忆和浏览器自动化。搜索结果用于建立候选清单，不等同于完整审计；维护状态、许可证、依赖和安全能力均须在实际选型时针对固定 commit 再核验。
+
+#### 9.7.1 候选项目与可借鉴内容
+
+| 项目 | 仓库/官方来源 | 可借鉴设计 | Bot 采用边界 |
+| --- | --- | --- | --- |
+| PydanticAI | [pydantic/pydantic-ai](https://github.com/pydantic/pydantic-ai) | 类型化 Agent、Provider 适配、能力组合、结构化输出、持久化/工作流集成 | 保持当前 Agent Runtime 主选；通过 Spike 验证接口，不将 Harness 的全部能力无差别引入 |
+| LangGraph | [langchain-ai/langgraph](https://github.com/langchain-ai/langgraph) | Checkpoint、线程状态、暂停/恢复、人机协作和长流程状态持久化 | 作为状态机/恢复设计参考；V1 不再叠加第二套 Agent Runtime |
+| DBOS Transact | [dbos-inc/dbos-transact-py](https://github.com/dbos-inc/dbos-transact-py) | 数据库驱动的 durable workflow、队列、步骤检查点、去重、并发/速率控制 | 当前 V1 优先 SQLite 自有持久化；只有明确需要 Postgres 与持久工作流时再做 PoC |
+| Temporal Python SDK | [temporalio/sdk-python](https://github.com/temporalio/sdk-python) | 长时间运行的 Workflow/Activity、恢复、取消、类型化工作流 | 作为未来分布式/跨进程任务候选，不作为当前本地 V1 的强制基础设施 |
+| Ledgence | [Ledgence/ledgence](https://github.com/Ledgence/ledgence) | 可复用 Worker、不可变程序包、任务租约、持久子流程、审批绑定到具体动作 | 借鉴 Worker 与工作流边界；评估其 Rust 服务与 Postgres 运行成本后再决定是否采用 |
+| Agno | [agno-agi/agno](https://github.com/agno-agi/agno) | AgentOS 服务化、API/MCP 暴露、RBAC、审批、恢复/重放、持久执行和观测 | 参考服务层能力；不替换 Bot 现有 PydanticAI 主路径，且注意遥测配置和部署复杂度 |
+| CrewAI | [crewAIInc/crewAI](https://github.com/crewAIInc/crewAI) | Crews 角色协作与 Flows 显式控制、状态和分支 | 只在 PRD-05 真实需要多角色协作时进行小规模对照；不提前引入自治多 Agent |
+| OpenHands Software Agent SDK | [OpenHands/software-agent-sdk](https://github.com/OpenHands/software-agent-sdk) | Python/TS/REST SDK、可替换工作区、临时 Docker/Kubernetes 执行环境 | 作为 PRD-04.5 隔离执行参考；不将其工作区/运行时当作 Bot 内核依赖 |
+| smolagents | [huggingface/smolagents](https://github.com/huggingface/smolagents) | 精简 Agent Loop、代码型工具调用、MCP/工具互操作、外部沙箱后端 | 仅参考最小 Agent Loop 与沙箱适配；模型生成代码必须在独立受限环境运行 |
+| E2B | [e2b-dev/E2B](https://github.com/e2b-dev/e2b) | 通过 SDK 创建独立代码执行 Sandbox | 作为云端沙箱候选；评估服务依赖、数据驻留、网络出口和凭据注入，不默认依赖托管服务 |
+| MCP Python SDK | [modelcontextprotocol/python-sdk](https://github.com/modelcontextprotocol/python-sdk) | 官方 MCP Client/Server SDK，stdio、Streamable HTTP、SSE 传输 | 优先采用标准 SDK；固定协议版本并做传输/权限/错误契约测试 |
+| A2A | [a2aproject/A2A](https://github.com/a2aproject/A2A) 与 [a2aproject/a2a-python](https://github.com/a2aproject/a2a-python) | Agent Card、任务交互和跨语言 Agent 互操作 | 后续外部 Agent Adapter 候选；V1 不将 A2A DTO 直接作为内部任务模型 |
+| Arcade MCP | [ArcadeAI/arcade-mcp](https://github.com/arcadeai/arcade-mcp) | MCP Server/Tool 开发框架 | 作为构建独立工具服务的参考；工具授权与 Bot Policy 仍由 Bot 控制 |
+| Langfuse | [langfuse/langfuse](https://github.com/langfuse/langfuse) | OpenTelemetry 追踪、评估数据集、实验、成本/延迟分析和自托管 | 参考观测字段和评估流程；先定义 Bot 自有事件/Trace 契约，再决定是否集成 |
+| Arize Phoenix | [Arize-ai/phoenix](https://github.com/Arize-ai/phoenix) | OpenTelemetry tracing、数据集、实验和评估 | 与 Langfuse 属同类候选，先做轻量对比，不同时引入两套观测平台 |
+| CUAWright | [microsoft/CUAWright](https://github.com/microsoft/CUAWright) | 浏览器/桌面自动化、Playwright 脚本复用、VM 任务环境和基准测试 | 作为 PRD-06.5 或未来浏览器工具参考；不得让浏览器自动化绕过统一工具策略 |
+| Prefect | [PrefectHQ/prefect](https://github.com/PrefectHQ/prefect) | Python Flow、重试、缓存、事件驱动和运行观测 | 作为工作流运维模式参考；不为 V1 引入完整调度平台 |
+| AutoGPT | [Significant-Gravitas/AutoGPT](https://github.com/Significant-Gravitas/AutoGPT) | 可视化工作流、集成目录、API/MCP 工作流入口 | 仅参考产品能力与流程编辑；平台目录采用 Polyform Shield，Classic 等目录为 MIT，必须按目录区分，不可笼统视为全仓 MIT |
+| OpenMemory / LongMemory | [Guo-astro/openmemory](https://github.com/Guo-astro/openmemory) | 本地优先、SQLite、记忆来源/时间信息、可解释检索 | 作为未来记忆层候选；先定义记忆生命周期、用户可控删除和来源溯源，不将记忆等同于 RAG |
+| cognis-hermes | [cognis-digital/hermes](https://github.com/cognis-digital/hermes) | 标准库 + SQLite 的轻量长期记忆、时间元数据和检索 | 可用于轻量 PoC；不在 PRD-02/03 前加入长期记忆依赖 |
+| AgentDock | [mjenkinsx9/agentdock](https://github.com/mjenkinsx9/agentdock) | 人工审批控制面、任务队列、Artifact、策略、SSE 和追加式审计时间线 | 作为 PRD-03/06/06.5 控制面参考；核实项目成熟度、维护与许可证后再决定 |
+| AgentRelay | [foreleven/agent-relay](https://github.com/foreleven/agent-relay) | 渠道插件 Gateway 与 A2A/ACP Agent 后端解耦 | 作为未来 PRD-05 渠道适配参考；不把渠道协议塞进 Agent 内核 |
+| OpenJiuwen Agent Protocol | [openJiuwen-ai/agent-protocol](https://github.com/openJiuwen-ai/agent-protocol) | MCP/A2A SDK、Agent 注册与授权/审计协议 | 作为协议与授权设计参考；逐个核验子 SDK 兼容性，不整体引入 |
+| Traccia | [traccia-ai/traccia-py](https://github.com/traccia-ai/traccia-py) | OpenTelemetry 观测、评估、运行时治理和成本限制 | 作为治理能力候选；先定义可替换的 Telemetry Adapter，避免绑定单一 SaaS |
+| Unharnessed | [unharnessed-agent/Unharnessed](https://github.com/unharnessed-agent/Unharnessed) | 极简工具表面、持久 Python REPL、ACP/MCP 组合 | 仅作为 Harness 设计样本；持久 REPL 风险高，不作为默认执行模型 |
+
+#### 9.7.2 与此前指定项目的统一对照
+
+以下此前用户提供或确认的参考继续有效，并与本轮候选一起纳入项目知识库：
+
+- Grok Bot：参考常驻 Agent、云端工作环境、任务交接与记忆产品形态；不是可直接复用的开源代码库。
+- Hermes Studio：参考 Gateway 工作台、审批、技能、MCP、任务看板和实时状态；需分别核验其上游运行时和依赖许可。
+- OpenMAIC：参考多 Agent 协作、长任务工件、编辑与导出；教育业务不进入 Bot 通用内核。
+- BinLiAI：目前仍未唯一定位，待用户提供仓库 URL/组织名；不推断架构或许可证。
+- Omarchy AI（omribenami/Omarchy-AI）：参考后台任务、Worker 路由、证据验证、审批和浏览器/桌面自动化；README 标注 pre-alpha，系统级工具权限不可直接照搬。
+- Text-to-CAD：参考跨 Agent Skill/CLI 组合和专业 Artifact；CAD 业务依赖不进入核心。
+- DeepSeek-Reasonix：已归档，只作历史设计样本，不新增依赖。
+- OpenClaw：参考 Gateway 控制面、插件发现/验证/加载/能力消费分层、Native Plugin 与 Compatible Bundle 区分、能力归属和渠道适配边界；插件 API 需固定 Host 版本并做兼容测试。
+- Claude Code：仅参考官方公开文档和 SDK 接口，不复制闭源实现或依赖私有协议。
+- DeepSeek Harness：参考类型化事件、插件化和可逆注册；Developer Preview 且官方安全说明强调审批/沙箱不能保证隔离。
+- MindCenter：参考任务岛、待审批动作和任务状态交互，不作为已确认的独立开源代码库。
+- OpenSuperBot：参考多 Bot 工作区、Gateway 协调和隔离思路；容器隔离可选不等于默认安全。
+
+#### 9.7.3 归纳后的 Bot 技术路线
+
+1. **保持单一内核路线：** Python + PydanticAI + Bot 自有 Provider/Task/Tool 契约。LangGraph、CrewAI、Agno、OpenHands、DeepSeek Harness 等不与当前 Agent Runtime 并列堆叠。
+2. **先建立可恢复任务，而不是先建复杂编排：** SQLite 事务状态机、任务版本、步骤记录、幂等键、审批记录、审计事件、结果引用；明确未知副作用状态。Postgres/Temporal/DBOS/Ledgence 留作规模化门槛触发后的候选。
+3. **把外部副作用与模型推理分开：** 模型负责提出结构化动作；Policy Engine 校验身份、任务范围、工具、参数、路径、网络、风险和审批；执行器在受限环境中执行并回传证据。
+4. **插件先声明后执行：** 先解析 manifest/schema、版本范围、依赖、来源、权限和冲突；通过校验后才加载运行时代码。Native Plugin 与静态 Skill/Bundle 分离；插件不得直接导入核心内部模块。
+5. **协议 Adapter 化：** MCP 先行；A2A/ACP 在出现真实跨 Agent/IDE 场景后增加。内部 DTO 不跟随外部协议字段漂移。
+6. **统一可观测性：** 任务事件、模型调用、工具调用、审批、Artifact 和错误使用统一 correlation/task/run IDs；先输出结构化本地日志与 OpenTelemetry 兼容 Trace，再选择 Langfuse/Phoenix 等后端。
+7. **证据驱动验收：** 每个 TaskPackage 声明验收条件；结果需要文件校验值、测试输出、工具返回、状态快照或人工确认等证据。模型自述不能作为唯一成功依据。
+8. **V1 范围保持克制：** 不提前引入复杂 DAG、自治多 Agent、云端 VM、定时任务、事件 Watcher、长期记忆平台、完整 GUI 或多个观测后端。
+
+#### 9.7.4 风险与准入门槛
+
+- GitHub 搜索结果和 README 不能替代代码审查；所有候选在采用前检查最新提交、Release、Issues、安全公告、LICENSE、NOTICE、依赖锁文件和传递依赖。
+- 不把“仓库主许可证”视为全部子目录、模型、素材、数据集、外部服务和依赖的许可证。
+- AutoGPT 必须按目录区分许可证；Claude Code/Grok Bot/MindCenter 的产品能力不构成源码复用授权。
+- MCP 官方 servers 仓库明确将自身定位为参考实现而非生产就绪；应以官方 SDK 和自身安全测试为准。
+- 任意代码执行、浏览器控制、Shell、MCP 工具和插件都必须执行统一授权；审批、容器和沙箱均不能单独构成安全保证。
+- 插件 manifest、远程模型目录、Agent Card、工具描述和外部事件均视为不可信输入；校验长度、Schema、路径、URL、权限和签名/来源后再使用。
+- 新增依赖必须记录固定版本、许可证、依赖树、运行成本、数据流、安全威胁、替代方案和移除策略；没有明确收益时只记录架构参考，不加依赖。
+- 本节记录的是检索与设计候选，不代表 Bot 已实现这些能力或已经通过对应测试。
