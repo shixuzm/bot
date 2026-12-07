@@ -189,6 +189,8 @@ PRD-02 内部的 Provider 接入与本地凭据存储需分别审查；实验性
 
 许可证信息属于已记录的调研结论；在引入任何依赖或代码前仍须核对其当前许可证及传递依赖。
 
+本轮候选项目与具体采用/不采用结论见 [开源项目调研与复用决策](OPEN_SOURCE_RESEARCH.md)。当前维持 PydanticAI + MCP + 自有 Provider 契约，不新增第二套 Agent Runtime 或 Provider Gateway。
+
 ## 10. 全局工程约束
 
 1. `main` 是唯一长期分支，也是正式开发和发布分支。

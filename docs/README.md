@@ -9,10 +9,11 @@
 - [PRD-00 产品基础设定与架构边界](PRD-00.md) — 长期产品边界、架构和技术决策
 - [PRD-01 Python 项目骨架交付记录](PRD-01.md) — PRD-01 实际交付与验证记录
 - [PRD-02 Provider 接入与本地凭据存储](PRD-02.md) — Provider 接入、本地凭据存储切片与验收标准
+- [开源项目调研与复用决策](OPEN_SOURCE_RESEARCH.md) — GitHub/Gitee 候选仓库、许可证初筛、架构借鉴和复用准入标准
 
 ## 文档分工
 
-根目录 `README.md` 是首次运行和自检入口；PRD.md 是项目总需求、阶段索引和依赖路线；PRD-00.md 记录长期架构约束；PRD-01.md 记录已完成的骨架交付事实；PRD-02.md 规划 Provider 接入与本地凭据存储实现。
+根目录 `README.md` 是首次运行和自检入口；PRD.md 是项目总需求、阶段索引和依赖路线；PRD-00.md 记录长期架构约束；PRD-01.md 记录已完成的骨架交付事实；PRD-02.md 规划 Provider 接入与本地凭据存储实现；OPEN_SOURCE_RESEARCH.md 记录开源候选调研、许可证初筛和复用决策。
 
 ## 当前仓库目录结构
 
