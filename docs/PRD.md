@@ -21,7 +21,7 @@
 
 - **产品形态：** 本地 Agent 内核 + 本地桌面应用壳。
 - **首期实现语言：** Python。
-- **模型接入：** 多 Provider Profile；内部统一接口；外部优先兼容性强的开放协议。
+- **模型接入：** Bot 自有统一模型路由接口；内置 Provider 路由为默认实现；外部模型网关为可选接入方式；Agent Runtime 与路由实现解耦。
 - **工具接入：** MCP 作为工具挂载通道。
 - **协作模式：** 主 Agent 规划、用户审查、Worker 执行、内核汇总。
 - **数据策略：** 本地优先，凭据加密，任务与配置由用户本机管理。
@@ -131,7 +131,7 @@ Dispatcher 将已批准任务按规则分配给 Worker。用户可以查看待�
 
 ### 4.3 明确不做
 
-V1 不做外部 IM 机器人、服务端多用户、支付/会员、虚拟 Key、Key 池、网关转发、限流熔断、负载均衡、自动故障转移、自动模型降级、Worker 自动重试、后台定时额度轮询、成本看板、远程 Worker 和 Node/TS 对等实现。
+V1 不做外部 IM 机器人、服务端多用户、支付/会员、虚拟 Key、Key 池、面向第三方的独立公共模型网关服务、限流熔断、负载均衡、自动故障转移、自动模型降级、Worker 自动重试、后台定时额度轮询、成本看板、远程 Worker 和 Node/TS 对等实现。V1 必须实现 Bot 内部统一模型路由入口、基础路由选择、内置 Provider 路由及可选外部网关接入；复杂流量治理与独立公共服务部署后置。
 
 ## 5. 功能需求
 
@@ -146,8 +146,11 @@ V1 不做外部 IM 机器人、服务端多用户、支付/会员、虚拟 Key�
 
 ### FR-02：统一模型调用
 
-- Agent 只依赖内部统一模型接口。
-- Provider Adapter 负责外部请求、响应、流式处理和错误映射。
+- Agent Runtime 只依赖 Bot 统一模型调用接口，不直接依赖具体 Provider 或网关。
+- Model Router 根据显式路由配置选择内置 Provider Route 或 External Gateway Route；不得根据服务商名称隐式猜测。
+- Provider Adapter 负责直连模型服务的外部请求、响应、流式处理和错误映射；External Gateway Adapter 负责连接外部网关并映射其公开 API。
+- 内置路由是 V1 默认运行方式；外部网关是可选路由目标，不是 Bot 运行前置依赖。
+- 路由选择、Profile/凭据解析和协议适配彼此分层；Agent 不读取凭据明文。
 - 首期正式实现 OpenAI Chat Completions 兼容协议。
 - 内部统一契约先提供默认 OpenAI Chat 请求、响应和流式事件归一化；其他协议由独立 Adapter 接入。
 - OpenAI Responses、Anthropic Messages、Gemini Native 在实现和独立测试前不可标记为可用，默认兼容层不做协议出站翻译或静默降级。
@@ -836,3 +839,37 @@ Agent Autoloop 的事件驱动、长期事项与短执行轮次分离、人工�
 7. 事件/通知适配器只传递信息和回答，不授予执行权限；用户身份、任务归属、有效期和一次性使用状态必须在内核验证。
 
 对应详细设计、状态表、失败路径和验收清单见 PRD-03.md 与 PRD-04.md。以上内容只更新计划，不改变 PRD-02.1 当前开发状态。
+
+
+## 16.8 混合模型转接路由架构（2026-12-08）
+
+本项目采用**Bot 自有统一模型路由接口 + 内置路由 + 可选外部网关**的混合架构。该决策与 PydanticAI Agent Runtime 的接入方式相互独立：PydanticAI 负责 Agent 模型调用生命周期；Bot 路由层负责选择模型服务入口并执行 Bot 的 Profile、凭据和安全策略。
+
+### 架构边界
+
+1. **Agent Runtime：** 通过单一、稳定的 Bot 模型调用入口请求模型；不直接管理 Provider、外部网关或 API Key。
+2. **Model Router：** 接收已规范化的模型调用意图，根据显式 Route/Profile 配置选择目标；负责路由解析与决策，不承载厂商协议细节。
+3. **Built-in Provider Route：** 由 Bot 内置 Provider Adapter 直连用户配置的模型服务，是 V1 默认路径。
+4. **External Gateway Route：** 由独立 Gateway Adapter 连接用户指定的外部网关（例如兼容 OpenAI API 的 LiteLLM Proxy）；外部网关属于可选上游，不是核心运行依赖。
+5. **Profile/Credential/Policy：** Profile 保存非秘密配置和凭据引用；凭据由 CredentialBackend 提供；路由执行前统一校验 URL、协议、能力和秘密注入边界。
+6. **领域契约：** Bot 自有 ModelRequest/Response/StreamEvent 与稳定错误类别继续作为内部契约；不得把 PydanticAI、厂商 SDK 或网关私有类型泄漏进 Domain。
+
+### V1 范围
+
+- 提供唯一的内部模型路由入口和明确的 Route/Profile 绑定关系。
+- 支持内置 OpenAI Chat Completions 兼容 Provider Route。
+- 支持将外部 OpenAI-compatible Gateway 作为显式配置的上游目标；不得宣称任意网关或所有协议均兼容。
+- 路由选择必须确定、可测试、可解释；未配置路由、目标不可用或能力不满足时返回稳定错误，不静默切换到其他模型。
+- 记录安全脱敏后的路由目标标识、协议、模型、耗时、Usage（若上游提供）和错误类别。
+- 至少两个独立 Mock 服务端覆盖内置直连与外部网关接入路径，验证相同内部契约及不同 Base URL/Header 行为。
+
+### 后续阶段
+
+自动故障切换、跨渠道负载均衡、动态模型降级、熔断、路由权重、虚拟 Key/Key 池、租户级网关管理、独立部署为公共模型 API 服务均不属于 V1。只有在明确需求、威胁模型、持久化/可观测性设计和专项验收后再立项。
+
+### 兼容性原则
+
+- 外部网关适配器仅依赖其公开、可配置的 API 契约；不依赖某个网关的私有内部实现。
+- Gateway 与 Provider 是不同角色：Provider Route 代表模型服务协议适配；Gateway Route 代表转接到另一个模型代理/网关。二者可以复用 HTTP 传输基础设施，但不得混淆配置语义。
+- 外部网关可使用 OpenAI-compatible 协议，但“兼容 OpenAI”不代表工具调用、流式 Usage、图像或厂商扩展行为完全一致；必须以能力声明和契约测试为准。
+- Bot 内置路由必须在不启动外部网关的情况下独立完成 V1 模型调用。
