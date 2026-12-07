@@ -266,3 +266,21 @@ PRD-02 内部的 Provider 接入与本地凭据存储需分别审查；实验性
 任何新框架或服务必须通过以下决策门：明确解决的现有问题、与现有主路径的集成 Spike、固定版本、许可证/NOTICE 和传递依赖审查、安全威胁分析、性能/部署成本、兼容性测试、退出/替换方案。若只需要借鉴设计，不引入运行时依赖。
 
 当前主路线不变：Python + PydanticAI + Bot 自有版本化领域契约 + MCP 优先的工具互操作；其余框架和协议按阶段、按真实需求逐步评估。
+
+
+### 12.7 新增参考项目带来的边界补充（2026-12-08）
+
+本节吸收 SemaClaw、DeepClaw、ContextForge、E2B Runtime、DBOS、Hatchet、Restate、Mem0、Letta Code、Graphiti、Cognee、Opik 和 Skyvern 的公开设计方向。详细仓库与许可风险见 [开源项目调研与复用决策](OPEN_SOURCE_RESEARCH.md)。
+
+1. **插件默认关闭：** 第三方插件、Skill、Hook 和 MCP Server 必须由用户显式启用；安装/发现不等于授权。插件启停应可审计，卸载应执行可验证清理。
+2. **权限分层：** Agent 提议、Policy 判定、人工 Approval、Sandbox/Executor 执行是不同环节；任何一层都不能替代其他层。
+3. **单一 Runtime：** SemaClaw、DeepClaw、Letta Code 等仅作为机制参考。Bot 继续采用 Python + PydanticAI，不在 V1 并列部署多套 Agent Runtime。
+4. **Gateway 后置：** MCP/A2A/REST/gRPC 统一代理与集中治理属于未来扩展。V1 保持 MCP Adapter 和 Bot 自有 ToolContract，不引入独立工具网关。
+5. **持久化策略：** SQLite 是 V1 本地任务状态主路径。DBOS/Hatchet/Restate 等外部工作流平台只有在真实跨进程/分布式需求出现后才进行 PoC；Restate 的 BSL 1.1 许可必须单独评估。
+6. **隔离威胁模型：** E2B microVM 可作为强隔离研究对象，但不得把 Docker、进程隔离、审批或工作区路径限制中的任何单项称为完整沙箱保证。
+7. **记忆生命周期：** 长期记忆必须具备来源、创建/更新时间、有效期、冲突策略、用户可见性、导出和删除机制。时序知识图谱、向量记忆和 Agent 自修改上下文是不同能力，不能未经设计合并。
+8. **浏览器自动化：** 浏览器只能作为受策略约束的 Tool/Executor；页面内容、DOM、截图和下载文件均为不可信输入。Skyvern 根 LICENSE 为 AGPL-3.0，未完成许可评估前只作设计参考。
+9. **可观测性：** 先定义 Bot 自有事件与 Trace Schema、关联 ID 和敏感字段脱敏，再选择 Opik 等可替换后端；观测服务故障不得破坏核心任务状态。
+10. **许可证准入：** 根 LICENSE、子目录许可、传递依赖、模型/素材许可必须分别核验；MIT/Apache-2.0、AGPL-3.0 和 BSL 1.1 不可混为一类。
+
+以上约束不改变 V1 的本地优先、单一 Runtime、SQLite 任务状态和 MCP 优先路线。
