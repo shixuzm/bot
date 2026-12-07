@@ -18,6 +18,21 @@ from providers.errors import InvalidConfigurationError, UnsupportedProtocolError
 
 DEFAULT_PROTOCOL = ProviderProtocol.OPENAI_CHAT
 
+_SAFE_ERROR_SUMMARIES = {
+    "authentication_error": "模型服务认证失败",
+    "missing_credential_error": "模型服务凭据缺失",
+    "provider_connection_error": "模型服务连接失败",
+    "request_timeout_error": "模型请求超时",
+    "model_not_found_error": "请求的模型不存在",
+    "provider_response_error": "模型服务返回无效响应",
+    "stream_interrupted_error": "模型流式响应中断",
+}
+
+
+def safe_error_summary(error_code: str) -> str:
+    """仅根据受控错误码生成摘要；绝不回显上游异常文本。"""
+    return _SAFE_ERROR_SUMMARIES.get(error_code, "模型服务请求失败")
+
 
 def normalize_chat_role(value: str) -> ChatRole:
     try:
@@ -80,8 +95,7 @@ def normalize_stream_event(event: ModelStreamEvent) -> dict[str, Any]:
         payload["usage"] = event.usage.model_dump(mode="json")
     if event.type == StreamEventType.ERROR:
         payload["error_code"] = event.error_code
-        if event.error_message is not None:
-            payload["error_message"] = event.error_message
+        payload["error_message"] = safe_error_summary(event.error_code or "")
     return payload
 
 
