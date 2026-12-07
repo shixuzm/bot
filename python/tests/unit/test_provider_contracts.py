@@ -1,0 +1,154 @@
+"""Provider 请求与流事件契约的单元测试。"""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from pydantic import ValidationError
+
+from providers.compat import normalize_request, normalize_stream_event
+from providers.contracts import (
+    ChatMessage,
+    ChatRole,
+    ModelRequest,
+    ModelStreamEvent,
+    StreamEventType,
+    StreamEventValidator,
+    UsageInfo,
+)
+
+
+class ModelRequestTests(unittest.TestCase):
+    def test_valid_request_preserves_explicit_zero_values(self) -> None:
+        request = ModelRequest(
+            model_id="  model-a  ",
+            messages=[ChatMessage(role=ChatRole.USER, content="hello")],
+            temperature=0,
+            max_tokens=1,
+        )
+        self.assertEqual(request.model_id, "model-a")
+        self.assertEqual(request.temperature, 0)
+        self.assertEqual(request.max_tokens, 1)
+
+    def test_model_id_and_messages_must_not_be_empty(self) -> None:
+        message = ChatMessage(role=ChatRole.USER, content="hello")
+        for kwargs in (
+            {"model_id": "   ", "messages": [message]},
+            {"model_id": "model-a", "messages": []},
+        ):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValidationError):
+                ModelRequest(**kwargs)
+
+    def test_temperature_and_max_tokens_boundaries(self) -> None:
+        message = ChatMessage(role=ChatRole.USER, content="hello")
+        for temperature in (-0.01, 2.01, True, False):
+            with self.subTest(temperature=temperature), self.assertRaises(ValidationError):
+                ModelRequest(model_id="model-a", messages=[message], temperature=temperature)
+        for max_tokens in (0, -1, True):
+            with self.subTest(max_tokens=max_tokens), self.assertRaises(ValidationError):
+                ModelRequest(model_id="model-a", messages=[message], max_tokens=max_tokens)
+
+    def test_invalid_role_is_rejected(self) -> None:
+        with self.assertRaises(ValidationError):
+            ChatMessage(role="developer", content="hello")
+
+    def test_compat_normalization_keeps_zero_temperature(self) -> None:
+        request = normalize_request({
+            "model": "model-a",
+            "messages": [{"role": "user", "content": "hello"}],
+            "temperature": 0,
+            "max_tokens": 8,
+        })
+        self.assertEqual(request.temperature, 0)
+        self.assertEqual(request.max_tokens, 8)
+
+
+class StreamEventTests(unittest.TestCase):
+    def test_valid_stream_lifecycle(self) -> None:
+        tracker = StreamEventValidator()
+        events = [
+            ModelStreamEvent(type="start"),
+            ModelStreamEvent(type="text_delta", text_delta="hello"),
+            ModelStreamEvent(
+                type="usage",
+                usage=UsageInfo(prompt_tokens=1, completion_tokens=1, total_tokens=2),
+            ),
+            ModelStreamEvent(type="end"),
+        ]
+        for event in events:
+            tracker.accept(event)
+        tracker.finish()
+
+    def test_error_is_a_valid_terminal_event(self) -> None:
+        tracker = StreamEventValidator()
+        tracker.accept(ModelStreamEvent(type="start"))
+        tracker.accept(ModelStreamEvent(
+            type="error",
+            error_code="provider_response_error",
+            error_message="upstream response failed",
+        ))
+        tracker.finish()
+
+    def test_stream_must_start_before_deltas(self) -> None:
+        tracker = StreamEventValidator()
+        with self.assertRaises(ValueError):
+            tracker.accept(ModelStreamEvent(type="text_delta", text_delta="x"))
+
+    def test_stream_requires_exactly_one_terminal_event(self) -> None:
+        tracker = StreamEventValidator()
+        tracker.accept(ModelStreamEvent(type="start"))
+        tracker.accept(ModelStreamEvent(type="end"))
+        with self.assertRaises(ValueError):
+            tracker.accept(ModelStreamEvent(type="end"))
+
+    def test_stream_cannot_restart_or_emit_after_terminal(self) -> None:
+        tracker = StreamEventValidator()
+        tracker.accept(ModelStreamEvent(type="start"))
+        with self.assertRaises(ValueError):
+            tracker.accept(ModelStreamEvent(type="start"))
+
+        tracker.accept(ModelStreamEvent(type="end"))
+        with self.assertRaises(ValueError):
+            tracker.accept(ModelStreamEvent(type="text_delta", text_delta="late"))
+
+    def test_finish_requires_terminal_event(self) -> None:
+        tracker = StreamEventValidator()
+        tracker.accept(ModelStreamEvent(type="start"))
+        with self.assertRaises(ValueError):
+            tracker.finish()
+
+    def test_event_payload_matches_event_type(self) -> None:
+        with self.assertRaises(ValidationError):
+            ModelStreamEvent(type="usage")
+        with self.assertRaises(ValidationError):
+            ModelStreamEvent(type="error")
+        with self.assertRaises(ValidationError):
+            ModelStreamEvent(
+                type="text_delta",
+                usage=UsageInfo(prompt_tokens=1, completion_tokens=0, total_tokens=1),
+            )
+
+    def test_compat_stream_serializes_enum_as_string(self) -> None:
+        payload = normalize_stream_event(ModelStreamEvent(type=StreamEventType.TEXT_DELTA, text_delta="hi"))
+        self.assertEqual(payload["type"], "text_delta")
+
+    def test_compat_error_event_preserves_error_fields(self) -> None:
+        event = ModelStreamEvent(
+            type="error",
+            error_code="provider_response_error",
+            error_message="upstream response failed",
+        )
+        payload = normalize_stream_event(event)
+        self.assertEqual(payload["error_code"], "provider_response_error")
+        self.assertEqual(payload["error_message"], "upstream response failed")
+
+        normal_payload = normalize_stream_event(
+            ModelStreamEvent(type=StreamEventType.TEXT_DELTA, text_delta="hi")
+        )
+        self.assertNotIn("error_code", normal_payload)
+        self.assertNotIn("error_message", normal_payload)
+
+
+if __name__ == "__main__":
+    unittest.main()

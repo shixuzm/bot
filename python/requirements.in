@@ -1,0 +1,10 @@
+# 直接运行依赖；传递依赖由 pip-compile 写入 requirements-lock.txt。
+# 更新锁文件：pip-compile --resolver=backtracking --strip-extras --output-file requirements-lock.txt requirements.in
+cryptography>=41,<52
+fastmcp==4.2.7
+openai>=3.50,<4
+platformdirs>=4,<5
+portalocker>=2.8,<4
+pydantic>=2,<3
+pydantic-ai-slim[mcp,openai]==2.77.0
+pydantic-settings>=2,<3
