@@ -380,3 +380,85 @@ Bot 应拥有并维护自己的版本化接口，至少包括：
 5. 将参考实现逐项映射到 Bot 当前源码文件，并通过 Bot 自己的测试证明适配可行。
 
 因此，本文件中的“已核对”仅表示表格列出的具体文件已读取，不表示完成完整源码、安全或法律审计。
+
+
+## 9. 新增参考项目档案（2026-12-08）
+
+> 本节补充本轮全网检索得到的候选。证据范围为实际读取的 README、根 LICENSE，部分项目另读取架构文档。下列文件 SHA 是 Git Blob SHA，不是 commit SHA。项目能力描述来自上游公开说明，尚需源码和测试验证。
+
+### 9.1 SemaClaw — 插件、审批与工作流
+
+- 仓库：[midea-ai/SemaClaw](https://github.com/midea-ai/SemaClaw)；根 LICENSE：MIT。
+- README 声明其建立在独立 sema-code-core Runtime 之上，周边提供权限、记忆、调度、多 Agent、渠道和 Web UI。
+- 值得解析：MCP/Subagents/Skills/Hooks 四层扩展；插件市场默认关闭；PermissionBridge；DAG Teams；声明式 Workflow。
+- 对 Bot 的借鉴：插件启用状态与授权分离；插件包来源和优先级明确；可复用工作流与 Agent 自由规划分开。
+- 不应照搬：不整体引入 Node Runtime、插件市场或自治 DAG；README 功能声明仍需源码与测试确认。
+- 已读取证据：README blob ee6feba1496802fa95edd77926760f6da11f18a0；LICENSE blob 91f3f1fd9d75e5e68016b34d6b60f28a6976ef94。
+
+### 9.2 DeepClaw — 一体化 Agent 工作台
+
+- 仓库：[shell-nlp/deepclaw](https://github.com/shell-nlp/deepclaw)；根 LICENSE：Apache-2.0。
+- README 描述 FastAPI 单进程承载 AG-UI Runtime、知识库、Skills、渠道和前端；Agent/RAG 使用 LangGraph checkpoint；支持工具前人工审批。
+- 对 Bot 的借鉴：UI 与 Runtime 的事件契约、checkpoint 恢复、审批挂点和多渠道 Adapter。
+- 不应照搬：不替换当前 PydanticAI 主路径；不因其完整部署栈而提前引入 LangGraph、PostgreSQL/pgvector 和全套前端。
+- 已读取证据：README blob 9da09a942bf61177c174458b6c11bef69c674fad；LICENSE blob f49a4e16e68b128803cc2dcea614603632b04eac。
+
+### 9.3 ContextForge — 多协议工具与 Agent Gateway
+
+- 仓库：[IBM/mcp-context-forge](https://github.com/IBM/mcp-context-forge)；根 LICENSE：Apache-2.0。
+- README 描述 MCP、A2A、REST/gRPC API 注册与代理，集中治理、发现、插件和 OpenTelemetry。
+- 对 Bot 的借鉴：未来外部工具目录、协议代理、授权和观测的分层。
+- 不应照搬：V1 不部署独立 Gateway；内部 ToolContract/Task DTO 不直接复用其网关数据模型。
+- 已读取证据：README blob 95668b05563da23e029f347d6cb8bfc21956ae8c；LICENSE blob 261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64。
+
+### 9.4 E2B Runtime — microVM 沙箱基础设施
+
+- 仓库：[e2b-dev/runtime](https://github.com/e2b-dev/runtime)；根 LICENSE：Apache-2.0。
+- README 与 docs/ARCHITECTURE.md 描述 Firecracker microVM、快照恢复、控制面、数据面、VM 编排和不可信 Agent 代码执行。
+- 对 Bot 的借鉴：把控制面与执行面分离；明确 VM 生命周期、快照和恢复边界；以威胁模型衡量隔离强度。
+- 不应照搬：该仓库是完整 Go/Firecracker 基础设施，不是轻量 Python 库；V1 先定义本地 Executor 契约和安全测试。
+- 已读取证据：README blob da8a1e7772f2332e5534bde4436c1802846ea584；LICENSE blob ec47fef19f779f6b0e7d0073035cb727baf73c7a；架构文档 blob b79480da3cfa4958d14bf56d9ee73c2c1d7737e7。
+
+### 9.5 Skyvern — 浏览器自动化
+
+- 仓库：[Skyvern-AI/skyvern](https://github.com/Skyvern-AI/skyvern)；根 LICENSE：AGPL-3.0。
+- README 定位为 LLM 与计算机视觉驱动的浏览器工作流自动化。
+- 对 Bot 的借鉴：未来浏览器 Tool 的任务建模、网页流程和视觉验证。
+- 不应照搬：未经 AGPL-3.0 许可影响评估不复制代码；页面文本、DOM、截图、下载文件都必须作为不可信输入；浏览器动作需走统一 Policy/Approval。
+- 已读取证据：README blob e03edb1d7b2d98b8281933ccefb2e93a4ba20498；LICENSE blob 0ad25db4bd1d86c452db3f9602ccdbe172438f52。
+
+### 9.6 DBOS、Hatchet 与 Restate — 持久工作流对照
+
+- [DBOS Transact Python](https://github.com/dbos-inc/dbos-transact-py)：MIT；README 明确以 Postgres 为持久工作流和队列基础。适合研究步骤恢复、幂等和队列语义；不符合当前 SQLite 本地 V1 的最小依赖目标。
+- [Hatchet](https://github.com/hatchet-dev/hatchet)：MIT；后台任务、Agent 工作流和持久调度引擎。适合未来 Worker 扩展/远程任务对照；V1 不部署分布式队列。
+- [Restate](https://github.com/restatedev/restate)：根 LICENSE 为 BSL 1.1。其 Durable Execution 与恢复语义可作设计参考，但不能按 MIT/Apache-2.0 处理；任何代码复用前需核对 BSL 授权条款。
+- 对 Bot 的共同启发：明确持久化边界、幂等键、重复投递、取消/超时和外部副作用结果未知；不要承诺 exactly-once 外部执行。
+
+### 9.7 记忆与知识图谱候选
+
+- [Mem0](https://github.com/mem0ai/mem0)，Apache-2.0：记忆提取、更新与检索。需审查记忆来源、过期、冲突、删除和外部存储。
+- [Letta Code](https://github.com/letta-ai/letta-code)，Apache-2.0：有状态 Agent、记忆块、MemFS、Skills、Subagents、Hooks 和权限模式。当前代码入口以该仓库为准；旧仓库 letta-ai/letta README 已指向此仓库。自修改上下文、远程计算和常驻 Agent 不进入 V1。
+- [Graphiti](https://github.com/getzep/graphiti)，Apache-2.0：时序知识图谱、事实来源、增量更新和历史查询。适合研究可追溯记忆，不是普通会话存储的替代品。
+- [Cognee](https://github.com/topoteretes/cognee)，Apache-2.0：自托管知识图谱和 Agent 记忆平台。需核验图数据库、模型和传递依赖成本。
+- 对 Bot 的共同约束：先定义记忆来源、用户可见性、保留期限、冲突解决、导出/删除和备份恢复；不得未经授权自动长期收集会话内容。
+
+### 9.8 Opik — Agent 观测与评估
+
+- 仓库：[comet-ml/opik](https://github.com/comet-ml/opik)；根 LICENSE：Apache-2.0。
+- README 定位为 LLM/Agent tracing、评估、数据集、Prompt 管理和生产监控平台。
+- 对 Bot 的借鉴：统一 Trace/Span、模型与工具调用耗时、错误、评估样本和回归实验。
+- 不应照搬：先定义 Bot 自有事件 Schema、correlation IDs 和脱敏策略；V1 不部署完整观测平台。
+- 已读取证据：README blob f5c7dd7f1d145f56816250efc4416bbc39dd1fbb；LICENSE blob 97fbc6c771a632f1c7980e0ad45bdc7a1eaa49b4。
+
+### 9.9 新增项目源码审查顺序
+
+1. SemaClaw：Plugin manifest/loader/registry、PermissionBridge、插件卸载、DAG/Workflow 执行边界。
+2. DeepClaw：AG-UI event schema、LangGraph checkpoint、审批挂点、渠道 Adapter 和部署依赖。
+3. ContextForge：MCP/A2A 注册、认证授权、插件接口、限流与观测。
+4. E2B Runtime：控制面/数据面、VM 创建销毁、快照恢复、网络和凭据注入。
+5. DBOS/Hatchet/Restate：持久执行语义、幂等、恢复、队列和许可边界。
+6. Skyvern：浏览器执行链、页面注入防护、域名限制、动作审批与证据。
+7. Letta Code/Mem0/Graphiti/Cognee：记忆模型、来源、更新/删除、存储和隐私边界。
+8. Opik：Trace Schema、脱敏、评估和回归测试。
+
+每项都必须补充固定 commit、目录树、调用链、测试运行记录、依赖/漏洞审查和文件级许可审查后，才能升级为可采用方案。
