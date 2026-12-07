@@ -284,3 +284,16 @@ PRD-02 内部的 Provider 接入与本地凭据存储需分别审查；实验性
 10. **许可证准入：** 根 LICENSE、子目录许可、传递依赖、模型/素材许可必须分别核验；MIT/Apache-2.0、AGPL-3.0 和 BSL 1.1 不可混为一类。
 
 以上约束不改变 V1 的本地优先、单一 Runtime、SQLite 任务状态和 MCP 优先路线。
+
+### 12.8 多 Agent 协作与契约生成参考补充（2026-12-08）
+
+新增 Pachat 与 Pachca OpenAPI 两项参考，性质不同：Pachat 是非开源产品；Pachca OpenAPI 是 MIT 根许可证的开源工程仓库。详细证据和阶段映射见开源项目调研与复用决策（OPEN_SOURCE_RESEARCH.md）。
+
+1. **协作采用显式任务角色：** 可参考 Pachat 的群组线程、执行 Agent、Reviewer Agent、任务交接和人工决策，但 Bot 必须使用自己的 TaskPackage/WorkerContract/Approval 状态，不将群聊发言当作任务状态或完成证据。
+2. **共享上下文遵循最小必要：** Agent 之间仅传递当前任务必需的输入、结果和证据；凭据、个人信息和无关私密上下文默认不共享。跨用户/跨群组隔离必须由内核保证。
+3. **人工审批不可外包：** 第三方群组中的同意或按钮事件只有经过身份认证、任务版本/动作摘要绑定和 Bot 自身 Policy 校验后，才可成为有效审批输入。
+4. **契约单一事实源：** 可研究 Pachca OpenAPI 以 TypeSpec 生成 OpenAPI、SDK、CLI 和 MCP manifest 的流水线；Bot 当前继续采用 Python/Pydantic 自有契约，不因参考项目引入 Bun/TypeScript 或替换 Provider Adapter。
+5. **工具可见不等于工具可用：** MCP 工具清单、Token scope、服务端角色与 Bot Policy 必须共同决定实际可执行能力；Agent Skill 只提供操作知识，不授予权限。
+6. **第三方渠道后置：** Pachca API/MCP 作为未来可选 Channel/Tool Adapter，不纳入 V1 必交付，也不改变本地优先和 MCP 优先的总体架构。
+
+以上约束不改变单一 Agent Runtime、内核审批、SQLite 本地状态和外部协议 Adapter 边界。
