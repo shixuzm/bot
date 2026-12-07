@@ -354,3 +354,21 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 - DeepSeek Harness 明确声明未完成安全审计，且插件/模型生成代码可能访问其进程可见的资源；其安全说明不能被解释为“内置沙箱足够安全”。Bot 应独立执行最小权限、隔离、备份和插件审查。
 - DeepSeek-Reasonix 已归档，不适合作为新依赖。
 - OpenClaw 和 DeepSeek Harness 的接口均处于快速演进生态；Bot 只学习其接口分层，不直接追随内部 API。外部兼容必须由 Bot 自己的版本化契约和适配器保证。
+
+
+### 9.6 名称确认后的专项更正（2026-12-08）
+
+用户已确认准确名称为 **BinLiAI、Omarchy AI、OpenClaw**。本节优先级高于 9.2 中相关旧名称记录；旧记录保留作为调研过程，不再作为当前结论。
+
+| 确认名称 | 已核验来源与事实 | 对 Bot 的借鉴 | 采用边界/状态 |
+| --- | --- | --- | --- |
+| BinLiAI | 已按精确名称及相关组合词检索 GitHub 仓库目录，当前未找到可唯一确认的项目。 | 暂无可核验的功能或架构结论。 | **待补充来源**。不得根据名称推断项目内容、许可证或维护状态；需要用户提供仓库链接或组织/作者信息。 |
+| Omarchy AI | [omribenami/Omarchy-AI](https://github.com/omribenami/Omarchy-AI)。已读取 README 与 LICENSE；仓库声明 MIT，README 标注 Python 3.12+、pre-alpha，定位为 Omarchy/Hyprland 桌面 Agent Harness。README 描述后台 Task Runtime、任务规划与 Worker 路由、约 90 个类型化工具、系统命令入口、证据驱动完成验证、风险操作人工批准、后台监视任务，以及 Claude Code/Codex 等编码代理协作。 | PRD-03/04：任务验收条件与证据验证、后台任务状态；PRD-04.5：高风险操作审批、命令/系统工具权限、工作区与终端隔离；PRD-06.5：桌面任务入口与状态呈现。 | **重点架构参考，不作为 V1 依赖**。项目面向特定 Linux 桌面环境，且处于 pre-alpha；不得将其 Omarchy 命令、系统控制权限或安装方式直接移植到跨平台 Bot。MIT 仅是仓库主许可证初筛，实际复用仍须核验选定 commit、文件版权和传递依赖。 |
+| OpenClaw | 官方上游 [openclaw/openclaw](https://github.com/openclaw/openclaw)。已读取 README 与 LICENSE；仓库声明 MIT。README 描述本地 Gateway 控制面，管理 sessions/tools/events/channel connections；模型与 Agent harness 可替换为插件，Tools、Skills、Plugins 分层扩展，并强调主机工具执行与 sandbox 配置的安全边界。 | PRD-00/后续插件设计：Gateway 控制面与执行面分离、插件化 Provider/Harness；PRD-04/04.5：工具策略、沙箱与不可信输入；PRD-05/06：会话、事件和渠道接入；外部集成优先采用稳定协议 Adapter。 | **高优先级架构参考，不整体引入**。本项目名称统一为 OpenClaw，不再称“OpenClaw 2.0”；以官方仓库为上游基准，不把第三方同名仓库视为官方版本。OpenClaw 运行栈与 Bot 当前 Python 技术路线不同，只吸收边界和设计，不跟随其内部 API。 |
+
+#### 更正后的结论
+
+1. Omarchy AI 已从“名称未确认”更正为已定位项目 omribenami/Omarchy-AI；其任务运行时、证据验收和风险审批应纳入 PRD-03/04/04.5 的后续设计对照。
+2. OpenClaw 已从“OpenClaw 2.0”更正为官方项目 openclaw/openclaw；后续只用 OpenClaw 指代该上游。
+3. BinLiAI 虽已确认用户给出的拼写，但目前仍未能唯一定位仓库。名称确认不等于项目来源已确认。
+4. 本次只更新调研与需求映射，没有复制第三方代码、增加依赖或声称相关能力已经实现；实施前仍需固定版本并完成安全、许可证和兼容性审查。
