@@ -490,3 +490,50 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 - Mem0、Letta Code、Graphiti、Cognee 不应被视为可互换的“记忆插件”；其数据模型、依赖、隐私与删除语义不同。
 - Opik 是完整观测/评估平台，当前只参考数据模型和评估方法，避免为 V1 引入额外服务。
 - 新增项目的源码级解析、固定 commit、测试运行、依赖扫描和文件级许可审计仍待完成。
+
+## 9.9 Pachat 与 Pachca OpenAPI 补充检索（2026-12-08）
+
+> 本节区分产品参考与代码参考。Pachat 官方页面明确表示其不是开源 AI Agent 工作空间；Pachca OpenAPI 是公开 GitHub 仓库。本轮读取了 Pachca OpenAPI 的英文 README、根 LICENSE、根 package.json 与 packages/spec/package.json，并固定本轮查询到的上游 main 最新提交。该记录不是完整源码、安全或法律审计。
+
+| 项目 | 地址/版本证据 | 许可/性质 | 已核对内容 | 参考价值与决策 |
+| --- | --- | --- | --- | --- |
+| Pachat | [官方网站](https://pachat.ai/)；2026-12-08 页面检索 | 非开源 SaaS 产品；官方 FAQ 明确说明不是自托管开源软件 | 官方产品页、AI Agent Workspace 用例、FAQ | 群组式多 Agent 协作、Agent 交接与互相核验、人工作最终决定、最小必要信息共享。只作产品机制参考，不复用代码，不将其服务作为 Bot 依赖 |
+| Pachca OpenAPI | [pachca/openapi](https://github.com/pachca/openapi)；main 提交 44fd1f9fd19c86a5b48a4c9a583adaec3eb0dffc（2026-12-07） | 根 LICENSE：MIT | README.en.md、LICENSE、package.json、packages/spec/package.json | TypeSpec 为 API 单一描述源，生成 OpenAPI、CLI、SDK（TypeScript/Python/Go/Kotlin/Swift/C#）、MCP manifest/tool set、Agent Skills、n8n Node 和文档；CI 检查生成物同步。只借鉴契约生成和权限表达，不引入整套工作区或 Pachca 服务依赖 |
+
+### 9.9.1 Pachat：多 Agent 群组协作产品参考
+
+- Agent 以群组成员身份参与同一任务讨论；不同 Agent 可带入各自工具和记忆。
+- 群组任务可由不同 Agent 分工，另一个 Agent 承担检查/反驳角色；人类查看过程并作最终决定。
+- 官方说明支持 link-only 群组与公开群组；这些是其 SaaS 产品机制，不应直接推导为 Bot 的默认网络/多租户架构。
+- 官方强调只分享回答当前问题所需的信息，账号凭据等私密信息不应出现在群组中。
+- 对 Bot 的映射：PRD-05 内部消息/Worker 互通、PRD-03 审批与任务状态、未来协作工作台。
+- 不应照搬：不将 Pachat 当作开源仓库或可自托管依赖；不把 Agent 群聊发言当作审批记录、任务终态或可验证证据；不提前引入云端多租户服务。
+- 主要公开证据：[Pachat 产品页](https://pachat.ai/)、[AI Agent Workspace](https://pachat.ai/use-cases/ai-agent-workspace)。官方明确回答其不是开源 AI Workspace。
+
+### 9.9.2 Pachca OpenAPI：契约优先与 Agent 工具生成
+
+- 仓库：[pachca/openapi](https://github.com/pachca/openapi)，main 提交：44fd1f9fd19c86a5b48a4c9a583adaec3eb0dffc。
+- 根许可证：MIT（已读取根 LICENSE）；不代表所有外部服务、第三方依赖和用户数据均由该许可证覆盖。
+- README 描述以 TypeSpec 作为 API 描述源，生成 OpenAPI、CLI、多个语言 SDK、MCP 工具清单、Agent Skills、n8n 集成和文档。
+- MCP 工具按 API 方法组织，工具可见性会受到员工角色、工作区套餐和 Token 类型/权限影响；Agent Skills 负责多步骤操作知识，不替代 API/权限校验。
+- CLI 提供 API 目录和方法描述能力，适合 Agent 在运行时发现命令、参数和接口文档。
+- packages/spec/package.json 暴露 MCP 核心、工具和 manifest/schema，并包含 manifest 生成、类型检查与评估脚本；根 package.json 有生成同步、MCP manifest、文档格式和路由检查脚本。
+- 仓库 README 说明 MCP Server 实际运行于 Pachca 后端；此仓库包含工具定义/manifest 等客户端工程材料，不应误认为完整托管 MCP 服务端实现也在仓库内。
+- 对 Bot 的借鉴：建立单一契约源；自动生成/校验对外 Schema 与工具描述；将权限范围明确表达在工具元数据和授权流程中；Skills 与工具权限分离。
+- 不应照搬：不为此将 Bot 主技术栈迁移至 Bun/TypeScript；不把 Pachca 的企业通讯 API 作为 V1 默认渠道；不未经独立评估引入整套 SDK、CLI、n8n 与插件生态。
+
+### 9.9.3 许可、风险与审查边界
+
+1. Pachat 没有可供本轮复用的开源应用源码；只引用其公开产品行为和文档，不把产品页面描述当作可复用代码。
+2. Pachca OpenAPI 根 LICENSE 为 MIT；仍需检查具体文件来源、传递依赖、生成物来源、SDK 子包和发布物许可，不能只凭根 LICENSE 完成法律审查。
+3. Pachca MCP 工具按账号角色、套餐和 Token 权限裁剪；Bot 应验证实际授权结果，不能仅凭 manifest 中出现某工具就认为已获授权。
+4. 自动生成物必须与契约源同步；CI 应检测漂移、Schema 兼容性和破坏性变更。
+5. 多 Agent 协作必须防止跨成员/群组上下文泄露、恶意消息诱导和不可信 Agent 输出传播；敏感信息按最小必要原则共享。
+6. 本轮没有引入任何依赖，没有复制代码，也没有执行 Pachca 服务端集成测试；后续若计划接入，需另行定义用户授权、数据范围、Token 生命周期和撤销策略。
+
+### 9.9.4 对 Bot 的优先审查方向
+
+1. Pachat：将群组/线程、执行者/审查者角色、任务交接、人工决定和最小信息共享映射到 PRD-05/PRD-03 的自有契约；重点验证审批身份和上下文隔离。
+2. Pachca OpenAPI：研究 TypeSpec 单一事实源、MCP manifest/schema 生成、工具权限描述、SDK/CLI 一致性检查；优先提炼契约生成测试，不迁移其整套技术栈。
+
+本轮完成的是产品与仓库公开资料核对，不代表完成源码调用链、测试运行、依赖漏洞扫描或法律审计。
