@@ -539,7 +539,7 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 本轮完成的是产品与仓库公开资料核对，不代表完成源码调用链、测试运行、依赖漏洞扫描或法律审计。
 
 
-## 7. Agent Autoloop：事件驱动后台任务循环（2026-12-08）
+## 10. Agent Autoloop：事件驱动后台任务循环（2026-12-08）
 
 参考仓库：[KKKKhazix/agent-autoloop](https://github.com/KKKKhazix/agent-autoloop)。本轮已阅读项目 README、协议文档 `docs/protocol.md`、`SECURITY.md` 和根目录 `LICENSE`。仓库根许可证为 MIT（Copyright 2026）；这是初步许可证核验，不代表已完成传递依赖、文件级版权和供应链审查。
 
