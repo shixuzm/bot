@@ -452,14 +452,20 @@ PRD-02 实施 Bot 自有统一模型调用入口，并在其后提供两类可�
 逻辑调用链：
 
 ```text
-PydanticAI Agent Runtime
+模型获取/解析阶段（只执行一次）
         ↓
-Bot Model Invocation Boundary
+Bot Model Router：验证 Route/Profile/模型映射
         ↓
-Model Router（显式 Route/Profile 解析）
-        ├── Built-in Provider Route → Provider Adapter → Model Service
-        └── External Gateway Route → Gateway Adapter → External Gateway → Model Service
+ResolvedModel（固定目标、模型映射与执行句柄）
+        ↓
+PydanticAI Agent Runtime 持有并复用
+        ↓
+后续每次生成请求（不重新选择 Route）
+        ├── Built-in Provider Adapter → 固定 Provider 目标
+        └── Gateway Adapter → 固定 External Gateway 目标
 ```
+
+注意：固定的是路由目标和解析配置，不是只建立一次网络连接。每次模型生成仍会向该固定目标发起网络请求。
 
 ### 职责与配置边界
 
