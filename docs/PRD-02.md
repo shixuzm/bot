@@ -14,9 +14,9 @@ PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正�
 | --- | --- | --- |
 | PRD-02.1 内部契约 | 基础代码存在；CI 已运行 Provider 契约边界自检 | 对照本文件第 4 节逐项审查类型、默认值、流终态、取消语义、敏感字段序列化和兼容性；通过后才能关闭 02.1 |
 | 本地 Profile/凭据存储 | SecureStore、EncryptedFileCredentialBackend、ConfigRepository 已存在；有单元测试和自检 | 单独完成密钥权限/丢失、损坏文件、并发写入、事务恢复、缓存隔离、凭据日志泄漏和数据迁移审查 |
-| PRD-02.2 Registry | 未实现 | 先定义重复注册、未知协议、协议发现和注册生命周期，再实现 Mock 测试 |
-| PRD-02.3 OpenAI Chat Adapter | 未实现 | HTTP 请求、普通响应、SSE 流、超时/取消/错误映射；至少两个独立 Mock 服务端 |
-| PRD-02.4 Factory | 未实现 | Profile、Registry、CredentialBackend 组合；Agent 不读取凭据或判断协议 |
+| PRD-02.2 Registry | 未实现 | 先定义 Provider/Gateway Route 的注册类型、重复注册、未知协议、协议发现和注册生命周期，再实现 Mock 测试 |
+| PRD-02.3 Agent/路由集成 Spike 与 OpenAI Chat 路径 | 未实现 | 先验证 PydanticAI 原生 OpenAI-compatible 路径与 Bot 统一路由边界；随后实现内置 Provider Route 和外部 Gateway Route 的最小请求/响应、SSE、超时/取消/错误映射；至少两个独立 Mock 服务端 |
+| PRD-02.4 Router/Factory | 未实现 | 根据显式 Route/Profile 解析路由目标，组合 Registry、CredentialBackend 与 Provider/Gateway Adapter；Agent 不读取凭据或判断协议 |
 | PRD-02.5/02.6 Catalog 与 Capability | 未实现 | 可选目录、手动模型、UNKNOWN 状态、来源优先级、缓存与用户覆盖 |
 | PRD-02.7 DeepSeek 额度状态 | 未实现 | 只读官方额度接口、手动刷新、字段真实性和缓存失败策略 |
 | PRD-02.8 总体验收 | 未开始 | 完整测试、文档、CI 和无阻断级审查 |
@@ -25,7 +25,7 @@ PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正�
 
 ## 2. 目标与成功结果
 
-建立厂商中立、可扩展、可测试的 Provider 接入层，并明确 Profile 元数据与凭据缓存的本地存储边界。Agent 通过统一内部模型接口调用服务，不直接处理厂商协议、SDK 类型或凭据明文。
+建立厂商中立、可扩展、可测试的模型接入与混合路由层：Bot 内置路由可独立运行，外部模型网关可作为可选上游接入。Agent 通过统一内部模型接口调用服务，不直接处理厂商协议、SDK 类型或凭据明文。
 
 PRD-02 完成后应具备：
 
@@ -438,3 +438,74 @@ Spike 必须覆盖：
 - 最终只保留一个 Agent 模型调用主路径；不得在 Agent 内部同时维护两套独立请求重试、流解析和错误归一化逻辑。
 - 现有 PRD-02.1 契约在 Spike 前保持不变；若决定调整，必须先记录 ADR、兼容性影响和迁移测试，不得直接删除已落地契约。
 - PydanticAI 的 Deferred Tools/ApprovalRequired 可用于工具级暂停，但 TaskPackage 级审批、审批持久化、授权校验和审计仍由 Bot 控制。
+
+
+## 11.10 混合模型转接路由实施与验收
+
+### 目标架构
+
+PRD-02 实施 Bot 自有统一模型调用入口，并在其后提供两类可选路由目标：
+
+- **Built-in Provider Route：** Bot 直接连接用户配置的模型服务，由 Provider Adapter 处理协议请求/响应。V1 默认使用此路径。
+- **External Gateway Route：** Bot 连接用户显式配置的模型网关公开 API，由 Gateway Adapter 处理网关协议。LiteLLM Proxy 可作为兼容性测试对象或可选实例，不作为强制运行依赖，也不因参考而自动引入运行时依赖。
+
+逻辑调用链：
+
+```text
+PydanticAI Agent Runtime
+        ↓
+Bot Model Invocation Boundary
+        ↓
+Model Router（显式 Route/Profile 解析）
+        ├── Built-in Provider Route → Provider Adapter → Model Service
+        └── External Gateway Route → Gateway Adapter → External Gateway → Model Service
+```
+
+### 职责与配置边界
+
+| 概念 | 职责 | 不负责 |
+| --- | --- | --- |
+| ProviderProfile | 描述直连模型服务的协议、Base URL、模型、Header 与凭据引用 | 不负责路由策略或 Agent 生命周期 |
+| GatewayProfile | 描述外部网关地址、公开 API 协议、认证引用和网关侧模型映射 | 不保存凭据明文；不等同于具体模型 Provider |
+| Route | 将 Agent/模型选择绑定到一个明确目标与模型标识 | V1 不隐式多目标切换 |
+| ModelRouter | 验证并解析 Route，选择一个确定目标，产生可审计决策 | V1 不做自动负载均衡、故障转移或模型降级 |
+| ProviderAdapter | 直连 Provider 的协议转换、HTTP/SSE 和错误归一化 | 不选择 Agent 或审批策略 |
+| GatewayAdapter | 连接外部网关公开 API，并映射内部统一契约 | 不依赖网关私有数据库或内部实现 |
+
+具体 DTO 名称可在实现前按现有代码审查确定；不得为追求表格命名而提前创建重复实体。
+
+### V1 最小范围
+
+1. Agent 通过单一模型调用边界发起请求；该边界不得让 Agent 知道目标是内置 Provider 还是外部 Gateway。
+2. Route 显式绑定到一个 ProviderProfile 或 GatewayProfile，并明确 model_id；未知 Route 或目标配置错误时返回稳定错误。
+3. 内置 Provider Route 至少支持已选定的 OpenAI Chat Completions 兼容协议。
+4. External Gateway Route 首期支持经过测试的 OpenAI-compatible 网关 API；不得宣称支持所有网关私有功能。
+5. 内置直连与外部网关均遵循 Bot 内部请求、响应、流事件、取消和错误契约；对网关不支持的能力明确拒绝或标记 unsupported，不静默丢弃关键参数。
+6. 两条路径都必须应用同一套 URL/SSRF、TLS、超时、Header 注入、凭据脱敏和响应大小安全规则；但允许根据本地/可信网关场景设置明确受控的网络例外。
+7. 路由决策和调用记录使用稳定关联 ID；日志只记录脱敏后的 Profile/Route ID、协议、模型、耗时、Usage（若可用）和错误类别，不记录 Key、Authorization 或敏感 Header。
+
+### 暂不纳入 V1
+
+- 自动故障切换或自动选择备用模型。
+- 多上游负载均衡、权重路由、动态路由和模型自动降级。
+- 熔断、全局限流、Key 池、虚拟 Key、租户级配额。
+- 把 Bot 路由独立部署为面向其他项目的公共 API 服务。
+- 对外部网关私有 API、私有数据库或管理面板的深度集成。
+
+### 集成决策与 PydanticAI
+
+本架构不推翻已选的 PydanticAI 原生 OpenAI-compatible 方案 A。方案 A 决定 PydanticAI 如何使用 OpenAI-compatible 模型；混合路由决定该兼容模型背后的请求目标是内置直连服务还是外部网关。两者需要在 Spike 中验证能否通过同一 Bot 路由配置创建 PydanticAI 模型实例，并确保 Agent 不持有凭据管理职责。
+
+若 PydanticAI 原生 Provider 无法在不泄漏凭据或绕过 Bot 安全校验的前提下支持动态路由，则必须先记录 ADR 和兼容性影响，再评估最小自定义 Model 适配；不得直接把整个 Bot ModelClient 与 PydanticAI 自定义 Model 路径并行维护。
+
+### 验收标准
+
+- [ ] Bot 不配置外部网关时，内置 Provider Route 可独立完成模型调用。
+- [ ] 用户可显式配置外部 Gateway Route，并通过 OpenAI-compatible API 完成模型调用。
+- [ ] Route 到 Profile/模型的解析确定、可测试、可审计。
+- [ ] 两种路由路径使用同一内部契约，覆盖普通响应、SSE、usage（若提供）、错误、超时和取消。
+- [ ] 至少两个独立 Mock 服务端分别验证内置直连与外部网关路径；测试不能用同一个 Mock 实例伪装两类目标。
+- [ ] 凭据仅由 Bot 凭据边界注入；Agent 不读取 Key；日志、异常和快照无秘密泄漏。
+- [ ] 未知路由、能力不支持、配置错误和目标不可达均返回稳定错误，不发生静默模型切换。
+- [ ] 外部网关的非兼容扩展明确记录为不支持，不静默丢弃关键语义。
+- [ ] V1 不实现自动故障切换、负载均衡、熔断、自动模型降级或公共网关部署。
