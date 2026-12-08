@@ -2,6 +2,8 @@
 import json
 import os
 import tempfile
+
+import portalocker
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
@@ -34,62 +36,70 @@ class EncryptedFileCredentialBackend:
 
     def __init__(self, path: Path, secure_store: SecureStore):
         self.path = Path(path)
+        self.lock_file = self.path.with_name(self.path.name + ".lock")
         self.secure_store = secure_store
 
     def get_secret(self, namespace: str, key: str) -> str:
         self._validate_key(namespace, key)
-        data = self._read()
-        record = data.get(namespace, {})
-        if not isinstance(record, dict):
-            raise CredentialBackendError(f"凭据命名空间损坏: {namespace}")
-        token = record.get(key, "")
-        if not token:
-            return ""
-        if not isinstance(token, str):
-            raise CredentialBackendError(f"凭据记录格式错误: {namespace}/{key}")
-        try:
-            return self.secure_store.decrypt_secret(token)
-        except (ValueError, TypeError) as exc:
-            raise CredentialBackendError(
-                f"凭据无法解密（本地密钥缺失、损坏或不匹配）: {namespace}/{key}"
-            ) from exc
+        with self._locked():
+            data = self._read()
+            record = data.get(namespace, {})
+            if not isinstance(record, dict):
+                raise CredentialBackendError(f"凭据命名空间损坏: {namespace}")
+            token = record.get(key, "")
+            if not token:
+                return ""
+            if not isinstance(token, str):
+                raise CredentialBackendError(f"凭据记录格式错误: {namespace}/{key}")
+            try:
+                return self.secure_store.decrypt_secret(token)
+            except (ValueError, TypeError) as exc:
+                raise CredentialBackendError(
+                    f"凭据无法解密（本地密钥缺失、损坏或不匹配）: {namespace}/{key}"
+                ) from exc
 
     def set_secret(self, namespace: str, key: str, value: str) -> None:
         self._validate_key(namespace, key)
         if not isinstance(value, str):
             raise TypeError("凭据值必须是字符串")
-        data = self._read()
-        if data and not self.secure_store.key_file.exists():
-            raise CredentialBackendError(
-                "本地加密密钥缺失且已有凭据密文；拒绝创建新密钥或修改现有凭据"
-            )
-        record = data.get(namespace, {})
-        if not isinstance(record, dict):
-            raise CredentialBackendError(f"凭据命名空间损坏: {namespace}")
-        record = dict(record)
-        if value == "":
-            record.pop(key, None)
-        else:
-            record[key] = self.secure_store.encrypt_secret(value)
-        if record:
-            data[namespace] = record
-        else:
-            data.pop(namespace, None)
-        self._write(data)
+        with self._locked():
+            data = self._read()
+            if data and not self.secure_store.key_file.exists():
+                raise CredentialBackendError(
+                    "本地加密密钥缺失且已有凭据密文；拒绝创建新密钥或修改现有凭据"
+                )
+            record = data.get(namespace, {})
+            if not isinstance(record, dict):
+                raise CredentialBackendError(f"凭据命名空间损坏: {namespace}")
+            record = dict(record)
+            if value == "":
+                record.pop(key, None)
+            else:
+                record[key] = self.secure_store.encrypt_secret(value)
+            if record:
+                data[namespace] = record
+            else:
+                data.pop(namespace, None)
+            self._write(data)
 
     def delete_secret(self, namespace: str, key: str) -> None:
         self._validate_key(namespace, key)
-        data = self._read()
-        record = data.get(namespace)
-        if not isinstance(record, dict):
-            return
-        record = dict(record)
-        record.pop(key, None)
-        if record:
-            data[namespace] = record
-        else:
-            data.pop(namespace, None)
-        self._write(data)
+        with self._locked():
+            data = self._read()
+            record = data.get(namespace)
+            if not isinstance(record, dict):
+                return
+            record = dict(record)
+            record.pop(key, None)
+            if record:
+                data[namespace] = record
+            else:
+                data.pop(namespace, None)
+            self._write(data)
+
+    def _locked(self):
+        ensure_directory(self.path.parent, 0o700)
+        return portalocker.Lock(str(self.lock_file), mode="a+", timeout=15)
 
     @staticmethod
     def _validate_key(namespace: str, key: str) -> None:
