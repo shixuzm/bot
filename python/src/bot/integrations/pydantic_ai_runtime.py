@@ -72,7 +72,17 @@ class ModelLease:
         cleanup = asyncio.create_task(
             self._runtime._release(self._pool_key, self._entry)
         )
-        await asyncio.shield(cleanup)
+        try:
+            await asyncio.shield(cleanup)
+        except asyncio.CancelledError:
+            # The shielded cleanup outlives this caller. Retrieve a later cleanup
+            # exception so a cancelled caller cannot leave an unobserved task error.
+            def observe_cleanup_result(task: asyncio.Task[None]) -> None:
+                if not task.cancelled():
+                    task.exception()
+
+            cleanup.add_done_callback(observe_cleanup_result)
+            raise
 
     async def __aenter__(self) -> ModelLease:
         if self._released:
