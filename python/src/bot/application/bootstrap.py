@@ -8,7 +8,7 @@ from typing import Any
 
 from bot.integrations.pydantic_ai_runtime import ProviderRuntime
 from bot.storage.config_repo import ConfigRepository
-from providers.errors import ProviderRuntimeClosedError
+from providers.errors import ProviderRuntimeClosedError, ProviderRuntimeLoopError
 from providers.routing import ModelRoute, ModelRouter
 
 from .agent_runtime import AgentRuntime, AgentSession
@@ -52,7 +52,7 @@ class BotApplication:
         if self._loop is None:
             self._loop = loop
         elif self._loop is not loop:
-            raise RuntimeError("BotApplication 不能跨事件循环共享")
+            raise ProviderRuntimeLoopError("BotApplication 不能跨事件循环共享")
 
     async def open_session(
         self,
