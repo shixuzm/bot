@@ -13,7 +13,7 @@ PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正�
 | 子项 | 当前状态 | 下一步验收重点 |
 | --- | --- | --- |
 | PRD-02.1 内部契约 | 契约字段、默认值、流事件、凭据安全及依赖边界审查完成；对应 CI 全部通过 | 内部静态契约可进入验收；PydanticAI Agent/Provider/HTTP Client 的实际生命周期行为留在 02.3-A Spike 验证，不提前锁定强制 close/aclose API |
-| 本地 Profile/凭据存储 | SecureStore、EncryptedFileCredentialBackend、ConfigRepository 已存在；有单元测试和自检 | 单独完成密钥权限/丢失、损坏文件、并发写入、事务恢复、缓存隔离、凭据日志泄漏和数据迁移审查 |
+| 本地 Profile/凭据存储 | 原子持久性、事务恢复、线程/多进程并发、失败关闭和口令加密密钥备份/恢复均已实现并通过 CI | 继续完成密钥轮换；外部 CredentialBackend 与 Profile 元数据的崩溃级跨资源恢复仍是明确限制；缓存隔离和迁移审查待完成 |
 | PRD-02.2 Adapter Registry | 未实现 | 按协议标识注册/查找 Adapter；明确重复注册、未知协议、并发访问与注册生命周期，再实现 Mock 测试 |
 | PRD-02.3-A 集成 Spike（决策门） | 未实现 | 对照 PydanticAI 原生 OpenAI-compatible Model/Provider 与 Bot 自有契约桥接；两个独立 Mock 服务端验证工具调用、流式、Usage、取消、错误、凭据与资源生命周期；形成唯一主路径 ADR |
 | PRD-02.3-B OpenAI Chat Adapter | 未实现 | Spike 通过后实现内置 Provider 与可选 Gateway 的最小请求/响应、SSE、超时/取消/错误映射；同协议复用 Adapter，不重复解析实现 |
