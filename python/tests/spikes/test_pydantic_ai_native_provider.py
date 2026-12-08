@@ -244,7 +244,7 @@ class MockChatServer:
                     }
                 ],
             }
-            probe_chunk = f"data: {json.dumps(probe_event)}\\n\\n".encode("utf-8")
+            probe_chunk = f"data: {json.dumps(probe_event)}\n\n".encode("utf-8")
             encoded.extend(probe_chunk for _ in range(128))
         encoded.append(b"data: [DONE]\n\n")
         body_length = sum(len(item) for item in encoded)
