@@ -647,11 +647,11 @@ V1 交付前至少满足：
 
 ### 16.2 Provider 双重抽象风险与决策门
 
-现有代码已包含 Bot 自有 ModelClient 与 ProviderAdapter 契约；PydanticAI 也有自己的 Model/Provider 扩展体系。PRD-02.3 在实现真实 HTTP Adapter 前必须完成集成 Spike：
-- 对照 PydanticAI 的 OpenAICompatibleProvider + OpenAIChatModel 与 Bot 自有 ModelClient 到 PydanticAI 自定义 Model 的桥接方案。
-- 至少两个独立 Mock 服务端验证请求、响应、工具调用、流式结束、usage、取消、错误和自定义 Header。
-- 选定唯一 Agent 模型调用主路径，并记录 ADR、迁移影响和契约边界。
-- 保留 Bot 自有 Profile、凭据和安全策略；不允许 Agent 直接读取凭据或依赖厂商 SDK。
+现有代码已定义 Bot 自有 ModelClient 与 ProviderAdapter 契约；PydanticAI 也有自己的 Model/Provider 扩展体系。两者不是两条并行模型调用链，而是 PRD-02.3-A 要比较的两种互斥接入方案：A 为 PydanticAI 原生 OpenAI-compatible Model/Provider；B 为 PydanticAI 自定义 Model 桥接 Bot ModelClient。当前原生路径只有测试对照基准，尚未完成 Bot 路由、凭据与资源边界验收；Bot ModelClient 也尚未接入 Agent Runtime。
+- Spike 必须比较两种方案，不得把原生对照 Spike 的通过误报为 Bot 统一调用路径完成。
+- 至少两个独立 Mock 服务端验证请求、响应、工具调用、流式结束、usage、取消、错误、自定义 Header、固定路由和资源所有权。
+- 选定唯一 Agent 模型调用主路径，并记录 ADR、迁移影响和契约边界；被选方案进入正式 Runtime，未选方案不得作为并行回退路径。
+- 保留 Bot 自有 Profile、路由、凭据和安全策略；Agent 不直接读取凭据。厂商 SDK 只能位于经 ADR 确认的受控执行边界内，不得被 Agent 业务逻辑直接调用。
 - 未经 Spike 与兼容测试，不新增第二套完整 HTTP/SSE 解析运行时。
 
 ### 16.3 本地持久化、任务恢复与幂等
