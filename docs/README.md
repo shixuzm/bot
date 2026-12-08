@@ -170,7 +170,7 @@ cd python && python -m unittest discover -s tests -t . -v
 - Agent 起步框架：pydantic-ai；其他框架按实际需求评估。
 - MCP：作为外部工具挂载通道。
 - PRD-00、PRD-01：已完成。
-- PRD-02：`main` 当前仍保留已验收的内部契约基线；`testing` 已实现 PRD-02.2 不可变 Adapter Registry，并完成 PRD-02.3-A 的方案 A 选型、ADR-001 与第一批 Profile/凭据/固定目标快照集成测试（CI #441 通过）。生产 ModelRouter、ResolvedModel、ProviderRuntime、共享 Client 租约和事件循环隔离仍未实现；HTTP Adapter、模型目录与能力解析也未完成。PRD-09 与 PRD-10 已完成架构计划，均尚无运行时代码。
+- PRD-02：`main` 当前仍保留已验收的内部契约基线；`testing` 已实现 PRD-02.2 不可变 Adapter Registry、方案 A/ADR-001、初版 ModelRoute/ModelRouter/ResolvedModel 与 `bot.integrations.pydantic_ai_runtime.ProviderRuntime`。CI #468 已通过共享 Client 租约和事件循环隔离检查；生产 Agent 入口、持久化 Route/Gateway 目标和完整生命周期回归仍待完成。HTTP Adapter、模型目录与能力解析也未完成。PRD-09 与 PRD-10 已完成架构计划，均尚无运行时代码。
 
 ## 开发规则
 
