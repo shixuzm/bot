@@ -340,8 +340,8 @@ Bot 采用**自有统一模型路由接口 + 内置 Provider 路由 + 可选外�
 1. **统一入口：** Agent Runtime 只通过 Bot 稳定的模型调用入口发起请求，不直接依赖具体 Provider、Gateway 或凭据后端。
 2. **内置路由优先：** Bot 内置 Provider Route 是默认实现；V1 不依赖外部网关服务也必须能够运行。
 3. **外部网关可选：** 用户可显式配置外部 Gateway Route，将请求转发到 LiteLLM Proxy 或其他经验证的兼容网关。网关不是必须安装的依赖。
-4. **职责区分：** Model Router 负责路由选择；协议 Adapter 负责外部协议适配，直连 Provider 与提供相同 OpenAI-compatible 协议的 Gateway 复用同一 Adapter。只有网关协议或语义确有差异时才增加专用 Gateway Adapter。ProviderProfile 与 GatewayProfile 仍是不同的路由目标配置实体，不得混为一类。
-5. **单一 Agent Runtime 路径：** 当前仍采用 Python + PydanticAI。此前 PydanticAI 原生 OpenAI-compatible 接入方案 A 的选择，属于 Agent Runtime 与模型接口的集成决策；混合路由属于模型请求的目标路由架构，两者并不冲突。最终集成路径仍须通过 PRD-02 Spike 验证。
+4. **职责区分：** Model Router 负责路由选择；协议 Adapter 负责外部协议适配，在当前方案 A 下，OpenAI-compatible 直连 Provider 与兼容 Gateway 复用同一 PydanticAI 原生 Provider 执行路径；只有未来新增非兼容协议时，才通过独立 Adapter/ADR 扩展，不另建第二条 Agent 调用链。ProviderProfile 与 GatewayProfile 仍是不同的路由目标配置实体，不得混为一类。
+5. **单一 Agent Runtime 路径：** 当前仍采用 Python + PydanticAI。此前 PydanticAI 原生 OpenAI-compatible 接入方案 A 的选择，属于 Agent Runtime 与模型接口的集成决策；混合路由属于模型请求的目标路由架构，两者并不冲突。ADR-001 已完成选型，方案 A 的 ModelRouter/ResolvedModel/ProviderRuntime 与 AgentRuntime/AgentSession 已通过 CI #468/#478 首轮验证；CLI/Worker/服务接线、持久化 Route/Gateway 和生产生命周期验收仍按 PRD-02 完成。
 6. **V1 路由能力：** 显式 Route/Profile 绑定、确定性选择、内置直连、外部网关连接、稳定错误、能力校验和脱敏观测。未配置或失败时不得静默切换模型。
 7. **后置治理：** 自动故障切换、负载均衡、熔断、自动模型降级、虚拟 Key/Key 池和独立公共 API 部署均需后续 ADR 与独立验收，不纳入 V1。
 8. **接口兼容：** 内部继续使用 Bot 自有版本化契约；外部优先 HTTP/JSON/SSE 与 OpenAI-compatible API，但必须明确协议子集和能力差异。不得将 PydanticAI、厂商 SDK 或特定网关私有类型泄漏到领域契约。
