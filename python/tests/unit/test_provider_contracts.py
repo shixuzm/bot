@@ -54,6 +54,16 @@ class ModelRequestTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             ChatMessage(role="developer", content="hello")
 
+    def test_compat_invalid_role_does_not_echo_input(self) -> None:
+        secret = "Authorization: Bearer sk-test-role-secret"
+        with self.assertRaises(InvalidConfigurationError) as raised:
+            normalize_request({
+                "model": "model-a",
+                "messages": [{"role": secret, "content": "hello"}],
+            })
+
+        self.assertNotIn(secret, str(raised.exception))
+
     def test_compat_model_id_does_not_fall_back_when_explicitly_empty(self) -> None:
         with self.assertRaises(InvalidConfigurationError):
             normalize_request({
@@ -90,6 +100,19 @@ class CredentialContractTests(unittest.TestCase):
 
         value = ProviderCredentials(headers={"X-Trace-Id": "abc-123"})
         self.assertEqual(value.headers, {"X-Trace-Id": "abc-123"})
+
+    def test_invalid_header_validation_does_not_echo_secret_input(self) -> None:
+        from providers.credentials import ProviderCredentials
+
+        secret = "sk-test-validation-secret"
+        with self.assertRaises(ValidationError) as raised:
+            ProviderCredentials(
+                headers={"Authorization": f"Bearer {secret}\\r\\nInjected: yes"}
+            )
+
+        rendered = str(raised.exception)
+        self.assertNotIn(secret, rendered)
+        self.assertNotIn("Authorization", rendered)
 
 
 class StreamEventTests(unittest.TestCase):
