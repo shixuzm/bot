@@ -46,4 +46,4 @@ class ProviderResponseError(ProviderError):
 
 
 class StreamInterruptedError(ProviderError):
-    """流式响应提前中断或取消。"""
+    """流式响应意外提前中断；调用方主动取消应原样传播 asyncio.CancelledError。"""
