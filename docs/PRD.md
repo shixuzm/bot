@@ -647,10 +647,10 @@ V1 交付前至少满足：
 
 ### 16.2 Provider 双重抽象风险与决策门
 
-现有代码已定义 Bot 自有 ModelClient 与 ProviderAdapter 契约；PydanticAI 也有自己的 Model/Provider 扩展体系。两者不是两条并行模型调用链，而是 PRD-02.3-A 要比较的两种互斥接入方案：A 为 PydanticAI 原生 OpenAI-compatible Model/Provider；B 为 PydanticAI 自定义 Model 桥接 Bot ModelClient。当前原生路径只有测试对照基准，尚未完成 Bot 路由、凭据与资源边界验收；Bot ModelClient 也尚未接入 Agent Runtime。
-- Spike 必须比较两种方案，不得把原生对照 Spike 的通过误报为 Bot 统一调用路径完成。
+现有代码已定义 Bot 自有 ModelClient 与 ProviderAdapter 契约；PydanticAI 也有自己的 Model/Provider 扩展体系。项目已选定方案 A：由 Bot 在模型获取阶段完成 Profile/Route 校验、凭据读取与安全配置，再创建并持有 PydanticAI 原生 OpenAI-compatible Model/Provider；Agent Runtime 只使用这一执行路径。方案 B（PydanticAI 自定义 Model 桥接 Bot ModelClient）不是并行候选或自动回退，只在方案 A 被测试证明无法满足明确且不可规避的协议/安全要求时，才通过新 ADR 重新评估。当前原生 Spike 仅为对照基准，尚未完成 Bot 路由、凭据与资源边界验收。
+- Spike 后续工作是验证已选方案 A 与 Bot 边界的集成，不再把 A/B 当成平行待选实现；不得把原生对照 Spike 的通过误报为 Bot 统一调用路径完成。
 - 至少两个独立 Mock 服务端验证请求、响应、工具调用、流式结束、usage、取消、错误、自定义 Header、固定路由和资源所有权。
-- 选定唯一 Agent 模型调用主路径，并记录 ADR、迁移影响和契约边界；被选方案进入正式 Runtime，未选方案不得作为并行回退路径。
+- 记录 ADR、迁移影响和契约边界；方案 A 通过后进入正式 Runtime，方案 B 不得作为并行回退路径。
 - 保留 Bot 自有 Profile、路由、凭据和安全策略；Agent 不直接读取凭据。厂商 SDK 只能位于经 ADR 确认的受控执行边界内，不得被 Agent 业务逻辑直接调用。
 - 未经 Spike 与兼容测试，不新增第二套完整 HTTP/SSE 解析运行时。
 
