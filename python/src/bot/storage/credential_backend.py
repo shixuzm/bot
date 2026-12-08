@@ -49,7 +49,9 @@ class EncryptedFileCredentialBackend:
         try:
             return self.secure_store.decrypt_secret(token)
         except (ValueError, TypeError) as exc:
-            raise CredentialBackendError(f"凭据无法解密: {namespace}/{key}") from exc
+            raise CredentialBackendError(
+                f"凭据无法解密（本地密钥缺失、损坏或不匹配）: {namespace}/{key}"
+            ) from exc
 
     def set_secret(self, namespace: str, key: str, value: str) -> None:
         self._validate_key(namespace, key)
