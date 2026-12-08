@@ -1,10 +1,10 @@
 # PRD-02：Provider 接入与本地凭据存储实施计划
 
-> **状态（2026-12-08）：** PRD-02.1 内部契约审查已完成；PRD-02.2 不可变 Adapter Registry 已实现，并通过测试分支与主分支 CI。Registry 支持协议查找、重复注册拒绝、未知协议异常及并发只读查询。真实 HTTP/SSE Adapter、PydanticAI 执行路径、Factory、模型目录和能力解析仍未实现；本地加密凭据存储与 ConfigRepository 的安全、恢复和一致性边界继续按本计划专项验收。
+> **状态（2026-12-08）：** PRD-02.1 内部契约审查已完成；PRD-02.2 不可变 Adapter Registry 已实现并通过 CI。PRD-02.3-A 已通过 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Model/Provider；CI #441 已验证 Bot Profile/凭据注入、API Key 轮换/撤销与固定目标快照子集，CI #446/#447 验证旧 SDK 自检路径清理及文档一致性。生产 ModelRouter、ResolvedModel、ProviderRuntime、共享 Client 租约与事件循环隔离仍未实现/验收；真实 HTTP/SSE Adapter、模型目录和能力解析也未实现。本地加密凭据存储与 ConfigRepository 的安全、恢复和一致性边界继续按本计划专项验收。
 > **前置基线：** PRD-01 已完成。
 > **内部存储边界：** 本地加密 Profile、凭据后端与远程缓存纳入 PRD-02 统一验收范围。
 > **产品需求：** [项目总 PRD](PRD.md)。
-> **架构决策：** [PRD-00](PRD-00.md)。
+> **架构决策：** [PRD-00](PRD-00.md)；[ADR-001：PydanticAI 原生 Provider 主路径](ADR-001-pydanticai-native-provider.md)。
 
 PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正式开发按项目规则直接进入 `main`。
 
@@ -81,7 +81,7 @@ PRD-02 完成后应具备：
 | ModelCatalog | 获取、规范化模型目录 | 推测模型能力 |
 | ModelMetadata | 内部统一模型描述 | 绑定某一家 SDK 类型 |
 | CapabilityResolver | 合并能力来源和用户覆盖 | 将 UNKNOWN 自动转成支持 |
-| Agent Model Interface | 已选定 PydanticAI 原生 Model/Provider（方案 A）；Bot Router/Factory/ResolvedModel 负责固定目标、Profile 与受控凭据引用；Bot ModelClient 不作为 Agent 的必经调用层 | Agent 只使用一个由 Bot 创建和管理的 PydanticAI Model；不得直连 SDK、读取凭据或自行判断外部协议 |
+| Agent Model Interface | 已由 [ADR-001](ADR-001-pydanticai-native-provider.md) 选定 PydanticAI 原生 Model/Provider（方案 A）；Bot Router/Factory/ResolvedModel 负责固定目标、Profile 与受控凭据引用；Bot ModelClient 不作为 Agent 的必经调用层 | Agent 只使用一个由 Bot 创建和管理的 PydanticAI Model；不得在业务层直连 SDK、读取凭据或自行判断外部协议 |
 
 凭据通过独立 CredentialBackend/Secret Provider 抽象读取。PRD-02 不应把密钥明文放进普通 Profile 序列化、模型元数据、日志或异常文本。
 
