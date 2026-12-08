@@ -89,6 +89,16 @@ class ProviderRuntimeTests(unittest.IsolatedAsyncioTestCase):
         await runtime.aclose()
         await runtime.aclose()
 
+    async def test_runtime_disables_http_redirects(self) -> None:
+        runtime = ProviderRuntime(FakeCredentialReader())
+        lease = await runtime.acquire(resolved_model())
+        entry = next(iter(runtime._entries.values()))
+
+        self.assertFalse(entry.http_client.follow_redirects)
+
+        await lease.aclose()
+        await runtime.aclose()
+
     async def test_different_target_snapshots_use_separate_clients(self) -> None:
         runtime = ProviderRuntime(FakeCredentialReader())
         first = await runtime.acquire(resolved_model())

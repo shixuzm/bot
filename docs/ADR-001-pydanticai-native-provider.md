@@ -43,6 +43,7 @@ Bot 已有自己的 `ModelClient`、`ProviderAdapter` 和 `AdapterRegistry` 契�
 - Base URL、协议和 model_id 属于目标身份快照；普通配置更新不改变现有 ResolvedModel。显式重新获取才应用新配置。
 - 共享 Client 按事件循环隔离；Runtime 采用租约/引用管理，单个 Agent 退出不能关闭其他 Agent 正在使用的共享资源。
 - 单请求取消只取消关联请求并关闭其响应流，不自动取消无关联的并发请求。
+- ProviderRuntime 使用 `DefaultAsyncHttpx2Client(follow_redirects=False)`；Provider URL 返回 3xx 时不自动跟随，避免将带认证信息的请求转发到另一目标。
 - 自定义 Header 必须校验、脱敏；其轮换策略需在 Provider Runtime 实现时补齐并测试。
 
 ## 验证证据

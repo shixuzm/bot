@@ -6,7 +6,8 @@ import asyncio
 from dataclasses import dataclass
 from typing import Protocol
 
-from openai import AsyncOpenAI
+import httpx2
+from openai import AsyncOpenAI, DefaultAsyncHttpx2Client
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai_compatible import OpenAICompatibleProvider
 
@@ -37,6 +38,7 @@ class CredentialReader(Protocol):
 @dataclass(slots=True)
 class _ClientEntry:
     client: AsyncOpenAI
+    http_client: httpx2.AsyncClient
     provider: OpenAICompatibleProvider | None
     lease_count: int = 0
 
@@ -195,14 +197,23 @@ class ProviderRuntime:
                         raise MissingCredentialError("Provider API Key 缺失或已撤销")
                     return current.api_key
 
+                # The OpenAI SDK defaults to following redirects. A custom
+                # Provider URL must remain the fixed origin selected by Bot;
+                # never forward an authenticated request through a redirect.
+                http_client = DefaultAsyncHttpx2Client(follow_redirects=False)
                 client = AsyncOpenAI(
                     base_url=resolved.base_url,
                     api_key=resolve_api_key,
                     default_headers=dict(credentials.headers),
                     timeout=self._timeout,
                     max_retries=self._max_retries,
+                    http_client=http_client,
                 )
-                entry = _ClientEntry(client=client, provider=None)
+                entry = _ClientEntry(
+                    client=client,
+                    http_client=http_client,
+                    provider=None,
+                )
                 self._entries[pool_key] = entry
                 try:
                     entry.provider = OpenAICompatibleProvider(
