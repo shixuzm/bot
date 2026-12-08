@@ -57,6 +57,7 @@ V1 不包含：
 | --- | --- | --- |
 | Agent Runtime | PydanticAI Agent 生命周期、会话与 MCP 工具挂载 | 只依赖 Bot 统一模型调用入口，不直接选择 Provider 或读取凭据明文 |
 | Evolution Engine（进化引擎） | 经验采集、诊断、提案、隔离实验、证据评估、策略版本和回滚 | Bot 核心服务；不属于某个 Agent/Skill，不依赖具体 Agent Runtime；不能绕过 Policy/Approval/Sandbox 修改生产系统 |
+| Knowledge Engine（知识库引擎） | 知识源管理、导入解析、版本化存储、索引、混合检索、权限过滤与引用构建 | Bot 核心服务；不属于某个 Agent/Skill，不依赖具体 Agent Runtime；检索内容不能授予权限或覆盖系统指令 |
 | 模型路由层 | 统一模型入口、Route/Profile 绑定、路由决策与路由结果 | 不实现厂商协议细节；不承担任务/审批逻辑 |
 | Provider/Gateway 接入层 | 按协议注册的 Adapter/Registry、Profile/Factory、模型目录和能力解析 | 直连 Provider 与同协议 Gateway 复用 Adapter；仅协议语义不同时使用专用 Adapter；不承载 Agent 任务逻辑 |
 | 审查闸门 | TaskPackage 状态机、批准/驳回和审查记录 | 未批准任务不得分发 |
@@ -83,6 +84,10 @@ V1 不包含：
 | ExperienceRecord | 由任务/执行/验收事实形成的可追溯经验记录；结构与生命周期见 PRD-09 |
 | ImprovementProposal | 具有证据、基线、风险、评估计划和回滚方案的候选改进 |
 | StrategyVersion | 经评估/授权发布的策略快照，具有版本、适用范围、状态和回滚关系 |
+| KnowledgeSource / KnowledgeDocument | 知识来源与逻辑文档身份，保存来源、集合、权限和生命周期 |
+| DocumentVersion / KnowledgeChunk | 不可变文档版本与可定位内容片段，保存哈希、位置映射和解析器版本 |
+| KnowledgeCollection | 按项目/主题组织知识并绑定访问策略 |
+| KnowledgeRelation | 可选的实体/文档关系，必须保留来源和证据引用 |
 
 基本关系：
 
@@ -360,4 +365,19 @@ Bot 增加核心级 **Evolution Engine（进化引擎）**。它是独立于 Age
 8. **模型路由固定：** 单次 EvolutionRun 在获取模型时解析一次 ResolvedModel，后续诊断/提案调用复用固定目标，不在每次模型请求时重新路由；目标失败不得静默切换。
 9. **实施依赖：** 先稳定 PRD-03 任务/事件契约、PRD-04 执行事实和 PRD-06 验收证据，再推进自动采集、评估与发布。PRD-04.5 隔离能力通过验收前，不运行候选代码。
 10. **阶段状态：** PRD-09 目前仅完成架构与计划定义，未实现进化记忆、自动实验、策略发布或回滚能力，不得对外宣称已具备自我进化功能。
+
+## 12.13 底层知识库引擎决策（2026-12-08）
+
+Bot 增加核心级 **Knowledge Engine（知识库引擎）**，与 Evolution Engine 并列。它负责管理用户/项目知识，不是聊天记录堆积，也不等同于向量数据库。完整范围与验收见 [PRD-10](PRD-10.md)。
+
+1. **独立核心服务：** Knowledge Engine 位于 Bot 内核层，向 Agent、Worker、UI 和 Evolution Engine 暴露稳定 Knowledge API；不属于某个 Agent Skill/插件，不依赖具体 Agent Runtime。
+2. **知识范围：** 支持文档、用户指定网页、结构化事实、项目资料和经验证经验。知识源必须记录来源、所有者/工作区、导入时间、版本和权限。
+3. **可追溯知识：** 文档采用不可变版本和带位置映射的 Chunk；检索结果必须能定位到来源、版本、页码/标题/段落或 URL。知识冲突、过期和低可信状态必须显式呈现。
+4. **混合检索：** V1 优先本地 SQLite + FTS5 全文检索，结合关键词和元数据过滤；语义向量检索与重排序通过可选后端扩展，默认关闭，不作为运行前置依赖。无向量能力时普通知识检索仍可用。
+5. **权限先行：** 查询必须先执行工作区/项目/集合/来源权限过滤，再返回检索结果；Prompt、文档内容和检索片段均是不可信数据，不能覆盖系统指令或授予工具权限。
+6. **安全导入：** 文件导入限制在用户选择的路径范围；网页导入必须防 SSRF、重定向绕过和内网访问；远程 Embedding/解析需明确授权，敏感知识默认不出本机。
+7. **与进化引擎分离：** Knowledge Engine 管理用户和项目知识；Evolution Engine 管理 Bot 运行经验和策略。只有经 PRD-09 证据门槛验证并显式批准的经验才能发布到指定知识集合；两者不能自动混合数据。
+8. **本地优先与故障隔离：** V1 使用 SQLite/FTS5，不强制引入向量数据库、图数据库或云端服务。知识库故障不得阻断普通对话和已批准任务。
+9. **接口兼容：** Parser、Retriever、EmbeddingBackend 和 Repository 使用独立可替换契约；不要求既有 Provider 或 CredentialBackend 增加新的必需方法。
+10. **阶段状态：** PRD-10 目前仅完成架构与计划定义，尚未实现文档导入、索引、检索或 Agent 集成，不得对外宣称知识库功能已交付。
 
