@@ -1,6 +1,7 @@
-"""PydanticAI native OpenAI-compatible Provider integration spike.
+"""Comparison baseline for the PydanticAI native OpenAI-compatible path.
 
-These tests use independent local HTTP mock servers and never call a real model.
+This is a test-only baseline for candidate A, not the Bot ModelClient bridge and
+not a production model execution path. Tests use local HTTP mocks only.
 """
 
 import asyncio
@@ -298,7 +299,7 @@ class MockChatServer:
         self.thread.join(timeout=2)
 
 
-class PydanticAINativeProviderSpikeTests(unittest.IsolatedAsyncioTestCase):
+class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         self.servers: list[MockChatServer] = []
         self.clients: list[AsyncOpenAI] = []
