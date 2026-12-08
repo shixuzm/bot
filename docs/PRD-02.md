@@ -610,5 +610,9 @@ PydanticAI Agent Runtime
 - 修改默认 Route、Profile 地址/协议/模型映射或刷新目录后，旧对象仍访问旧目标；显式重新获取后的新对象访问新目标。
 - 同一 CredentialRef 轮换后仍访问同一目标并使用新秘密；撤销后请求失败且备用 Mock 收到零请求。
 - 目标离线、认证失败、模型被删除时按原绑定报错，不发生自动切换。
-- Agent/会话关闭后 Client/连接池关闭；重复关闭安全；关闭后调用被拒绝。
+- Agent/会话关闭后释放其租约；只有 Runtime 所有者关闭共享 Client/连接池。重复关闭安全；关闭后调用被拒绝。
+- 两个 Agent 共享 Runtime 时，关闭其中一个不得影响另一个正在执行的请求；最后一个租约释放后 Runtime 才能关闭共享 Client。
+- Runtime 在仍有活动租约时关闭，必须等待或返回明确的资源占用错误，不得提前关闭连接池。
+- 不同事件循环使用隔离的 Client/Runtime；跨循环误用必须被拒绝或通过独立实例规避。
+- 注入 PydanticAI Provider 的外部 HTTP Client 不得被 Agent context manager 关闭；由 Bot Runtime 关闭并验证关闭次数恰为一次。
 - 并发、单请求取消、流中取消和异常中止均无资源泄漏或终态错乱。
