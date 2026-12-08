@@ -10,10 +10,47 @@ import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import httpx
 from openai import AsyncOpenAI
 from pydantic_ai import Agent
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai_compatible import OpenAICompatibleProvider
+
+
+class _TrackingAsyncByteStream(httpx.AsyncByteStream):
+    """Wrap one response body and record when the consumer closes it."""
+
+    def __init__(self, wrapped: httpx.AsyncByteStream, on_close) -> None:
+        self._wrapped = wrapped
+        self._on_close = on_close
+
+    async def __aiter__(self):
+        async for chunk in self._wrapped:
+            yield chunk
+
+    async def aclose(self) -> None:
+        try:
+            await self._wrapped.aclose()
+        finally:
+            self._on_close()
+
+
+class _TrackingAsyncTransport(httpx.AsyncBaseTransport):
+    """Observe closure of the response stream for the cancel-demo request."""
+
+    def __init__(self, close_observed: asyncio.Event) -> None:
+        self._inner = httpx.AsyncHTTPTransport()
+        self._close_observed = close_observed
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        body = await request.aread()
+        response = await self._inner.handle_async_request(request)
+        if b"cancel-demo" in body:
+            response.stream = _TrackingAsyncByteStream(response.stream, self._close_observed.set)
+        return response
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
 
 
 class MockChatServer:
@@ -25,7 +62,6 @@ class MockChatServer:
         self.request_headers: list[dict[str, str]] = []
         self.lock = threading.Lock()
         self.two_requests_received = threading.Event()
-        self.stream_disconnect_observed = threading.Event()
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -227,25 +263,6 @@ class MockChatServer:
             f"data: {json.dumps(event)}\n\n".encode("utf-8")
             for event in events
         ]
-        if "cancel-demo" in prompt:
-            # A small write can succeed after peer closure because bytes may still fit
-            # in the TCP send buffer. Keep writing bounded large chunks so a leaked
-            # response stream becomes observable as a broken pipe/reset.
-            probe_event = {
-                "id": "chatcmpl-stream",
-                "object": "chat.completion.chunk",
-                "created": 1_700_000_000,
-                "model": "mock-model",
-                "choices": [
-                    {
-                        "index": 0,
-                        "delta": {"content": "x" * 65536},
-                        "finish_reason": None,
-                    }
-                ],
-            }
-            probe_chunk = f"data: {json.dumps(probe_event)}\n\n".encode("utf-8")
-            encoded.extend(probe_chunk for _ in range(128))
         encoded.append(b"data: [DONE]\n\n")
         body_length = sum(len(item) for item in encoded)
 
@@ -272,7 +289,8 @@ class MockChatServer:
                 handler.wfile.flush()
                 time.sleep(0.01)
         except (BrokenPipeError, ConnectionResetError):
-            owner.stream_disconnect_observed.set()
+            # Peer closure is expected when a streaming consumer is cancelled.
+            pass
 
     def stop(self) -> None:
         self.httpd.shutdown()
@@ -297,6 +315,7 @@ class PydanticAINativeProviderSpikeTests(unittest.IsolatedAsyncioTestCase):
         profile_name: str,
         api_key: str,
         timeout: float = 5,
+        http_client: httpx.AsyncClient | None = None,
     ) -> Agent:
         client = AsyncOpenAI(
             base_url=server.base_url,
@@ -304,6 +323,7 @@ class PydanticAINativeProviderSpikeTests(unittest.IsolatedAsyncioTestCase):
             default_headers={"X-Bot-Profile": profile_name},
             timeout=timeout,
             max_retries=0,
+            http_client=http_client,
         )
         self.clients.append(client)
         provider = OpenAICompatibleProvider(
@@ -386,7 +406,17 @@ class PydanticAINativeProviderSpikeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cancelling_one_stream_does_not_cancel_sibling_request(self) -> None:
         server = self.make_server("concurrent-response")
-        agent = self.make_agent(server, "profile-concurrent", "sk-test-concurrent")
+        stream_closed = asyncio.Event()
+        http_client = httpx.AsyncClient(
+            transport=_TrackingAsyncTransport(stream_closed),
+            timeout=5,
+        )
+        agent = self.make_agent(
+            server,
+            "profile-concurrent",
+            "sk-test-concurrent",
+            http_client=http_client,
+        )
         first_delta = asyncio.Event()
 
         async def consume_slow_stream() -> None:
@@ -406,16 +436,9 @@ class PydanticAINativeProviderSpikeTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(asyncio.CancelledError):
             await task_a
 
-        # Cancellation must close this request's underlying HTTP response stream,
-        # not merely stop consuming deltas while leaving the socket open.
-        disconnected = await asyncio.to_thread(
-            server.stream_disconnect_observed.wait,
-            3,
-        )
-        self.assertTrue(
-            disconnected,
-            "取消任务后底层 SSE 响应流未在期限内观察到断开",
-        )
+        # Observe the client-side response lifecycle directly. This is deterministic
+        # and does not depend on TCP buffering or when the server next writes.
+        await asyncio.wait_for(stream_closed.wait(), timeout=3)
 
         result_b = await asyncio.wait_for(task_b, timeout=3)
         self.assertEqual(result_b.output, "concurrent-response")
