@@ -25,6 +25,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from bot.domain.models import ModelMeta, ProviderProfile, ProviderProtocol
 from bot.storage.config_repo import ConfigRepository
 from providers.credentials import ProviderCredentials
+from providers.routing import ModelRoute, ModelRouter
+from providers.runtime import ProviderRuntime
 
 
 class _TrackingAsyncByteStream(httpx.AsyncByteStream):
@@ -501,6 +503,111 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(RuntimeError, "Provider 凭据缺失"):
                 await agent_b.run("profile-after-credential-revocation")
             self.assertEqual(server_b.request_count, 1)
+
+    async def test_provider_runtime_shares_leases_and_keeps_route_snapshot(self) -> None:
+        server_a = self.make_server("runtime-profile-a")
+        server_b = self.make_server("runtime-profile-b")
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            repository = ConfigRepository(
+                config_path=Path(temporary_directory) / "config",
+                cache_path=Path(temporary_directory) / "cache",
+            )
+            profile = ProviderProfile(
+                name="runtime-profile",
+                protocol=ProviderProtocol.OPENAI_CHAT,
+                base_url=server_a.base_url,
+                models=[ModelMeta(model_id="mock-model")],
+                default_model_id="mock-model",
+            )
+            repository.save_profile(
+                profile,
+                credentials=ProviderCredentials(
+                    api_key="sk-runtime-initial",
+                    headers={"X-Bot-Profile": "initial-header"},
+                ),
+            )
+
+            router = ModelRouter(repository)
+            resolved_a = router.resolve(ModelRoute(profile_id=profile.id))
+            runtime = ProviderRuntime(repository)
+
+            async with runtime:
+                async with await runtime.acquire(resolved_a) as lease_a1:
+                    async with await runtime.acquire(resolved_a) as lease_a2:
+                        self.assertEqual(runtime.active_client_count, 1)
+                        self.assertEqual(runtime.active_lease_count, 2)
+
+                        agent_a1 = Agent(lease_a1.model)
+                        agent_a2 = Agent(lease_a2.model)
+                        first = await agent_a1.run("runtime-first-request")
+
+                        # API Key is refreshed per request; custom headers remain
+                        # bound to the acquired target snapshot.
+                        repository.save_profile(
+                            profile,
+                            credentials=ProviderCredentials(
+                                api_key="sk-runtime-rotated",
+                                headers={"X-Bot-Profile": "rotated-header"},
+                            ),
+                        )
+                        second = await agent_a2.run("runtime-after-key-rotation")
+
+                        profile.base_url = server_b.base_url
+                        repository.save_profile(profile)
+                        third = await agent_a1.run("runtime-after-profile-change")
+
+                        resolved_b = router.resolve(ModelRoute(profile_id=profile.id))
+                        async with await runtime.acquire(resolved_b) as lease_b:
+                            self.assertEqual(runtime.active_client_count, 2)
+                            agent_b = Agent(lease_b.model)
+                            fourth = await agent_b.run("runtime-after-explicit-reresolve")
+
+                        # Releasing lease A1 must not close the shared Client while
+                        # lease A2 is still active.
+                        await lease_a1.aclose()
+                        self.assertEqual(runtime.active_client_count, 1)
+                        fifth = await agent_a2.run("runtime-after-sibling-release")
+
+                        self.assertEqual(first.output, "runtime-profile-a")
+                        self.assertEqual(second.output, "runtime-profile-a")
+                        self.assertEqual(third.output, "runtime-profile-a")
+                        self.assertEqual(fourth.output, "runtime-profile-b")
+                        self.assertEqual(fifth.output, "runtime-profile-a")
+                        self.assertEqual(server_a.request_count, 4)
+                        self.assertEqual(server_b.request_count, 1)
+                        self.assertEqual(
+                            [item["authorization"] for item in server_a.request_headers],
+                            [
+                                "Bearer sk-runtime-initial",
+                                "Bearer sk-runtime-rotated",
+                                "Bearer sk-runtime-rotated",
+                                "Bearer sk-runtime-rotated",
+                            ],
+                        )
+                        self.assertEqual(
+                            [item["x-bot-profile"] for item in server_a.request_headers],
+                            ["initial-header"] * 4,
+                        )
+                        self.assertEqual(
+                            server_b.request_headers[0]["authorization"],
+                            "Bearer sk-runtime-rotated",
+                        )
+                        self.assertEqual(
+                            server_b.request_headers[0]["x-bot-profile"],
+                            "rotated-header",
+                        )
+
+                        repository.save_profile(
+                            profile,
+                            credentials=ProviderCredentials(
+                                api_key="",
+                                headers={"X-Bot-Profile": "revoked-header"},
+                            ),
+                        )
+                        with self.assertRaises(Exception):
+                            await agent_b.run("runtime-after-credential-revocation")
+                        self.assertEqual(server_b.request_count, 1)
 
     async def test_native_agent_executes_tool_calls_and_preserves_usage(self) -> None:
         server = self.make_server("unused")
