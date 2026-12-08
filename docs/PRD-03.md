@@ -107,7 +107,9 @@ Run/Attempt 至少覆盖 QUEUED、RUNNING、WAITING_INPUT、WAITING_APPROVAL、P
 - task_id：所属任务；
 - run_id：关联执行轮次，可为空；
 - event_type：受控枚举；
-- source：本地用户操作或内部组件；\n- principal_id：由内核认证的发起主体；系统恢复/迁移事件使用明确的 system_service Principal；\n- policy_decision_id：适用时关联本次授权决策；不得把客户端传入值当作决策证明；
+- source：本地用户操作或内部组件；
+- principal_id：由内核认证的发起主体；系统恢复/迁移事件使用明确的 system_service Principal；
+- policy_decision_id：适用时关联本次授权决策；不得把客户端传入值当作决策证明；
 - occurred_at：事件发生时间；
 - sequence：任务内单调递增序号；
 - payload：经过 Schema 校验的最小业务数据；
