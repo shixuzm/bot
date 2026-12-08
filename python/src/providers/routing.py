@@ -1,8 +1,11 @@
 """Resolve an explicit model route into an immutable, secret-free target snapshot."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
+from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -33,7 +36,7 @@ class ModelRoute(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    id: str = Field(default_factory=lambda: __import__("uuid").uuid4().hex, min_length=1)
+    id: str = Field(default_factory=lambda: uuid4().hex, min_length=1)
     profile_id: str = Field(min_length=1)
     model_id: str | None = None
     enabled: bool = True
