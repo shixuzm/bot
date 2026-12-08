@@ -80,7 +80,7 @@ PRD-02 完成后应具备：
 | ModelCatalog | 获取、规范化模型目录 | 推测模型能力 |
 | ModelMetadata | 内部统一模型描述 | 绑定某一家 SDK 类型 |
 | CapabilityResolver | 合并能力来源和用户覆盖 | 将 UNKNOWN 自动转成支持 |
-| Agent Model Interface | 对 Agent 暴露统一调用方法 | 读取凭据或判断外部协议 |
+| Agent Model Interface | 由 PRD-02.3-A ADR 决定；方案 A 使用 PydanticAI 原生 Model/Provider，方案 B 才由自定义 Model 调用 Bot ModelClient | 无论选哪种方案，都不得让 Agent 读取凭据或自行判断外部协议 |
 
 凭据通过独立 CredentialBackend/Secret Provider 抽象读取。PRD-02 不应把密钥明文放进普通 Profile 序列化、模型元数据、日志或异常文本。
 
