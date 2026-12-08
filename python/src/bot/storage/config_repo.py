@@ -19,6 +19,18 @@ FILE_MODE = 0o600
 _CACHE_NAME = re.compile(r"[A-Za-z0-9_.-]+")
 
 
+def _fsync_directory(path: Path) -> None:
+    """Persist directory-entry changes after atomic filesystem operations."""
+    if os.name == "nt":
+        return
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    fd = os.open(path, flags)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 class ConfigRepository:
     def __init__(self, config_path=None, cache_path=None, secure_store=None, credential_backend=None):
         self.config_dir = Path(config_path or default_config_dir)
@@ -226,6 +238,7 @@ class ConfigRepository:
         self._write_json(self.profiles_file, journal["profiles"])
         self._write_json(self.secrets_file, journal["secrets"])
         self.journal_file.unlink(missing_ok=True)
+        _fsync_directory(self.journal_file.parent)
 
     def _ensure_config_dir(self):
         self.config_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -261,7 +274,6 @@ class ConfigRepository:
                 file.flush()
                 os.fsync(file.fileno())
             tmp_path.replace(path)
-            if os.name != "nt":
-                path.chmod(FILE_MODE)
+            _fsync_directory(path.parent)
         finally:
             tmp_path.unlink(missing_ok=True)
