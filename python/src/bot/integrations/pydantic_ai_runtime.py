@@ -15,6 +15,7 @@ from providers.errors import (
     ActiveProviderLeasesError,
     InvalidConfigurationError,
     MissingCredentialError,
+    ProviderClientCloseError,
     ProviderRuntimeClosedError,
     ProviderRuntimeLoopError,
     StaleResolvedModelError,
@@ -36,7 +37,7 @@ class CredentialReader(Protocol):
 @dataclass(slots=True)
 class _ClientEntry:
     client: AsyncOpenAI
-    provider: OpenAICompatibleProvider
+    provider: OpenAICompatibleProvider | None
     lease_count: int = 0
 
 
@@ -111,6 +112,7 @@ class ProviderRuntime:
         self._lock: asyncio.Lock | None = None
         self._entries: dict[tuple[str, str, str, str, str], _ClientEntry] = {}
         self._closed = False
+        self._closing = False
 
     @property
     def active_client_count(self) -> int:
@@ -152,10 +154,15 @@ class ProviderRuntime:
 
         lock = self._get_lock()
         async with lock:
-            if self._closed:
-                raise ProviderRuntimeClosedError("Provider Runtime 已关闭")
+            if self._closed or self._closing:
+                raise ProviderRuntimeClosedError("Provider Runtime 已关闭或正在关闭")
             pool_key = self._pool_key(resolved)
             entry = self._entries.get(pool_key)
+            if entry is not None and entry.lease_count == 0:
+                # A previous close may have failed. Never reuse a zero-lease
+                # Client until its cleanup succeeds; keep it tracked for retry.
+                await self._close_entry(pool_key, entry)
+                entry = None
 
             if entry is None:
                 credentials, profile_version = await asyncio.to_thread(
@@ -185,28 +192,52 @@ class ProviderRuntime:
                     timeout=self._timeout,
                     max_retries=self._max_retries,
                 )
+                entry = _ClientEntry(client=client, provider=None)
+                self._entries[pool_key] = entry
                 try:
-                    provider = OpenAICompatibleProvider(
+                    entry.provider = OpenAICompatibleProvider(
                         resolved.profile_name,
                         openai_client=client,
                     )
                 except Exception:
-                    await client.close()
+                    # Keep a failed-to-close Client tracked so Runtime shutdown
+                    # can retry instead of silently leaking the resource.
+                    await self._close_entry(pool_key, entry)
                     raise
 
-                entry = _ClientEntry(client=client, provider=provider)
-                self._entries[pool_key] = entry
-
             try:
+                if entry.provider is None:
+                    raise ProviderRuntimeClosedError(
+                        "Provider Runtime Client 尚未完成初始化"
+                    )
                 model = OpenAIChatModel(resolved.model_id, provider=entry.provider)
             except Exception:
                 if entry.lease_count == 0:
-                    self._entries.pop(pool_key, None)
-                    await entry.client.close()
+                    await self._close_entry(pool_key, entry)
                 raise
 
             entry.lease_count += 1
             return ModelLease(self, pool_key, entry, resolved, model)
+
+    async def _close_entry(
+        self,
+        pool_key: tuple[str, str, str, str, str],
+        entry: _ClientEntry,
+    ) -> None:
+        if entry.lease_count != 0:
+            raise ActiveProviderLeasesError(
+                "Provider Runtime 不能关闭仍有活动租约的共享 Client"
+            )
+        try:
+            await entry.client.close()
+        except Exception as exc:
+            # Do not remove the entry on failure. Runtime retains ownership and
+            # can retry cleanup during acquire() or aclose().
+            raise ProviderClientCloseError(
+                "Provider Runtime 关闭共享 Client 失败；资源已保留，可重试清理"
+            ) from exc
+        if self._entries.get(pool_key) is entry:
+            self._entries.pop(pool_key, None)
 
     async def _release(
         self,
@@ -223,8 +254,7 @@ class ProviderRuntime:
 
             entry.lease_count -= 1
             if entry.lease_count == 0:
-                self._entries.pop(pool_key, None)
-                await entry.client.close()
+                await self._close_entry(pool_key, entry)
 
     async def aclose(self) -> None:
         lock = self._get_lock()
@@ -236,15 +266,28 @@ class ProviderRuntime:
                 raise ActiveProviderLeasesError(
                     f"Provider Runtime 仍有 {active} 个活动模型租约；释放后再关闭"
                 )
-            entries = list(self._entries.values())
-            self._entries.clear()
+
+            # Once shutdown starts, reject new leases. Failed closes remain in
+            # the pool and can be retried by calling aclose() again.
+            self._closing = True
+            errors: list[ProviderClientCloseError] = []
+            for pool_key, entry in list(self._entries.items()):
+                try:
+                    await self._close_entry(pool_key, entry)
+                except ProviderClientCloseError as exc:
+                    errors.append(exc)
+
+            if errors:
+                raise ProviderClientCloseError(
+                    f"Provider Runtime 仍有 {len(errors)} 个共享 Client 未能关闭；可重试 aclose()"
+                ) from errors[0]
+
             self._closed = True
-            for entry in entries:
-                await entry.client.close()
+            self._closing = False
 
     async def __aenter__(self) -> ProviderRuntime:
-        if self._closed:
-            raise ProviderRuntimeClosedError("Provider Runtime 已关闭")
+        if self._closed or self._closing:
+            raise ProviderRuntimeClosedError("Provider Runtime 已关闭或正在关闭")
         return self
 
     async def __aexit__(self, exc_type, exc, traceback) -> None:
