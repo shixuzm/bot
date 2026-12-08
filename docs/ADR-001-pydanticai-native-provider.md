@@ -21,7 +21,8 @@ Bot 已有自己的 `ModelClient`、`ProviderAdapter` 和 `AdapterRegistry` 契�
 **选择方案 A：PydanticAI 原生 OpenAI-compatible Model/Provider 作为 Agent Runtime 唯一模型执行路径。**
 
 1. PydanticAI Agent 负责 Agent 编排、工具执行与调用生命周期；Agent 业务逻辑只持有 Bot 创建的 PydanticAI Model，不直接创建或调用 OpenAI SDK Client。
-2. Bot 负责 Profile/Route 校验、模型解析、凭据边界、安全策略、目标快照、Provider Runtime 和资源生命周期。受控 SDK 集成代码位于 `bot.integrations.pydantic_ai_runtime`；通用 `providers` 契约层保持厂商中立，不得反向依赖 PydanticAI/OpenAI SDK。
+2. `bot.application.agent_runtime.AgentRuntime` 是应用层唯一会话入口：它只在 `open_session()` 时解析一次 Route，创建绑定固定 ResolvedModel 的 AgentSession；单次 run/stream 不允许覆盖 model。
+3. Bot 负责 Profile/Route 校验、模型解析、凭据边界、安全策略、目标快照、Provider Runtime 和资源生命周期。受控 SDK 集成代码位于 `bot.integrations.pydantic_ai_runtime`；通用 `providers` 契约层保持厂商中立，不得反向依赖 PydanticAI/OpenAI SDK。
 3. 对 OpenAI Chat-compatible 目标，由 Bot 在模型获取阶段基于已验证的 Profile/ResolvedModel 创建 `OpenAICompatibleProvider` 与 `OpenAIChatModel`。内置 Provider 与外部 OpenAI-compatible Gateway 复用同一协议实现；目标地址和模型映射由 Bot 固定。
 4. Route 只在模型获取/解析阶段选择一次。ResolvedModel 生命周期内固定目标 Profile、Base URL、协议和 model_id；普通调用、工具续答和流式调用均复用同一 Model/Provider，不在每轮请求重新路由。
 5. API Key 通过受控凭据回调在请求时读取。OpenAI Python SDK 3.65.0 的 `AsyncOpenAI` 支持异步 API-key provider；凭据撤销/缺失时回调必须失败关闭。秘密不得进入 Agent Prompt、ResolvedModel 普通字段、日志、repr 或异常。
@@ -50,6 +51,7 @@ Bot 已有自己的 `ModelClient`、`ProviderAdapter` 和 `AdapterRegistry` 契�
 - HTTPX2/HTTPCore2 2.18.1 锁文件更新及完整依赖/安全/许可证检查：CI #440 通过。
 - Bot Profile/ConfigRepository/加密凭据集成测试：CI #441 通过。测试验证同一 Model 的 API Key 轮换、撤销失败关闭、Base URL 更新不影响旧 Model、显式重新获取后使用新目标，以及凭据对象 repr/序列化不泄漏测试密钥。
 - 首轮 ModelRoute/ModelRouter/ResolvedModel/ProviderRuntime 实现：CI #468 通过。测试覆盖 Profile 只读一次、ResolvedModel 不可变目标快照、共享 Client 租约计数、最后租约关闭、活动租约阻止 Runtime 关闭、跨事件循环拒绝，以及 Bot ConfigRepository 驱动的真实 Mock 请求。
+- 应用层 AgentRuntime/AgentSession：CI #478 通过。测试覆盖同一会话固定 Route、工具调用/续答、普通请求和流式复用同一目标、Profile 更新只影响新会话、流未结束时阻止 Session 关闭、取消一个流不影响共享 Client 上的兄弟会话，以及活动 Session 阻止 Runtime 关闭。
 - OpenAI SDK 3.65.0 的异步 API-key provider API：<https://github.com/openai/openai-python/blob/v3.65.0/src/openai/_client.py> 与 <https://github.com/openai/openai-python/blob/v3.65.0/src/openai/lib/_client_auth.py>。
 - PydanticAI 锁定版本：`pydantic-ai-slim[mcp,openai]==2.79.0`；OpenAI SDK 锁定版本：`openai==3.65.0`。
 
@@ -57,9 +59,9 @@ Bot 已有自己的 `ModelClient`、`ProviderAdapter` 和 `AdapterRegistry` 契�
 
 本 ADR 不表示 PRD-02.3-A 已完成。以下工作仍未实现或验证：
 
-1. 首轮 ModelRouter/ResolvedModel/ProviderRuntime 已实现；仍需将它们接入正式 Agent 应用入口，并补齐持久化 Route、Gateway 目标类型与完整 Factory 装配。
-2. Router 单次 Profile 读取已有单元测试；仍需在生产 Agent 入口验证同一 ResolvedModel 的多轮、工具续答和流式调用始终复用同一目标。
-3. 基础共享 Client 租约、最后租约关闭、活动租约保护已有测试；高并发压力、关闭异常恢复、多个 Agent 并发和取消期间资源释放仍需专项验证。
+1. ModelRouter/ResolvedModel/ProviderRuntime 与应用层 AgentRuntime/AgentSession 已有首轮实现；仍需接入正式 CLI/Worker/服务启动入口，并补齐持久化 Route、Gateway 目标类型与完整应用装配。
+2. AgentRuntime 已有同一会话的工具调用/续答、普通请求和流式固定目标测试；仍需补齐真实业务工具集、结构化输出、多轮历史持久化和生产配置下的端到端回归。
+3. 基础共享 Client 租约、最后租约关闭、活动租约保护、取消一个流不影响兄弟会话已有测试；高并发压力、关闭异常恢复和取消期间故障注入仍需专项验证。
 4. 单个 Runtime 绑定事件循环并拒绝跨循环使用已有测试；生产应用按事件循环创建/关闭 Runtime 的装配仍需验证。
 5. API Key 轮换/撤销已有测试；自定义 Header 采用目标快照，修改后需显式重新解析；日志、异常和运行时诊断的端到端脱敏仍需补齐。
 6. 真实 Runtime 入口接入和两个独立 Mock 目标的完整回归。
