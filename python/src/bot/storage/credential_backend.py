@@ -8,6 +8,18 @@ from typing import Protocol, runtime_checkable
 from .secure_store import SecureStore
 
 
+def _fsync_directory(path: Path) -> None:
+    """Persist directory-entry changes after atomic filesystem operations."""
+    if os.name == "nt":
+        return
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    fd = os.open(path, flags)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 class CredentialBackendError(ValueError):
     """凭据文件或单条凭据无法读取。"""
 
@@ -122,7 +134,6 @@ class EncryptedFileCredentialBackend:
                 file.flush()
                 os.fsync(file.fileno())
             tmp_path.replace(self.path)
-            if os.name != "nt":
-                self.path.chmod(self.FILE_MODE)
+            _fsync_directory(self.path.parent)
         finally:
             tmp_path.unlink(missing_ok=True)
