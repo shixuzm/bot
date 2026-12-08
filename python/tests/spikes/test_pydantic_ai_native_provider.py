@@ -27,6 +27,8 @@ from bot.storage.config_repo import ConfigRepository
 from providers.credentials import ProviderCredentials
 from providers.routing import ModelRoute, ModelRouter
 from bot.integrations.pydantic_ai_runtime import ProviderRuntime
+from bot.application.agent_runtime import ActiveAgentOperationsError, AgentRuntime
+from providers.errors import ActiveProviderLeasesError, ProviderRuntimeClosedError
 
 
 class _TrackingAsyncByteStream(httpx.AsyncByteStream):
@@ -608,6 +610,99 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                             server_b.request_headers[0]["x-bot-profile"],
                             "rotated-header",
                         )
+
+    async def test_agent_runtime_pins_one_route_for_tools_runs_and_streams(self) -> None:
+        server_a = self.make_server("runtime-profile-a")
+        server_b = self.make_server("runtime-profile-b")
+
+        class CountingProfileReader:
+            def __init__(self, repository: ConfigRepository) -> None:
+                self.repository = repository
+                self.calls = 0
+
+            def get_profile(self, profile_id: str):
+                self.calls += 1
+                return self.repository.get_profile(profile_id)
+
+        def add_numbers(a: int, b: int) -> int:
+            return a + b
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            repository = ConfigRepository(
+                config_path=Path(temporary_directory) / "config",
+                cache_path=Path(temporary_directory) / "cache",
+            )
+            profile = ProviderProfile(
+                name="agent-runtime-profile",
+                protocol=ProviderProtocol.OPENAI_CHAT,
+                base_url=server_a.base_url,
+                models=[ModelMeta(model_id="mock-model")],
+                default_model_id="mock-model",
+            )
+            repository.save_profile(
+                profile,
+                credentials=ProviderCredentials(
+                    api_key="sk-agent-runtime",
+                    headers={"X-Bot-Profile": "agent-runtime"},
+                ),
+            )
+
+            reader = CountingProfileReader(repository)
+            router = ModelRouter(reader)
+            provider_runtime = ProviderRuntime(repository)
+            agent_runtime = AgentRuntime(router, provider_runtime)
+            route = ModelRoute(profile_id=profile.id)
+
+            async with agent_runtime:
+                async with await agent_runtime.open_session(
+                    route,
+                    agent_options={"tools": [add_numbers]},
+                ) as session:
+                    self.assertEqual(reader.calls, 1)
+                    self.assertEqual(session.resolved_model.base_url, server_a.base_url)
+
+                    tool_result = await session.run("tool-demo")
+                    self.assertEqual(tool_result.output, "tool-result-received")
+
+                    normal_result = await session.run("agent-runtime-normal")
+                    self.assertEqual(normal_result.output, "runtime-profile-a")
+
+                    with self.assertRaises(ValueError):
+                        await session.run("must-not-override", model="other:model")
+
+                    async with session.run_stream("agent-runtime-stream") as streamed:
+                        with self.assertRaises(ActiveAgentOperationsError):
+                            await session.aclose()
+                        chunks = [
+                            chunk async for chunk in streamed.stream_text(delta=True)
+                        ]
+                    self.assertEqual("".join(chunks), "runtime-profile-a")
+
+                    # A live session keeps its original target despite Profile edits.
+                    profile.base_url = server_b.base_url
+                    repository.save_profile(profile)
+                    after_update = await session.run("agent-runtime-after-profile-update")
+                    self.assertEqual(after_update.output, "runtime-profile-a")
+                    self.assertEqual(reader.calls, 1)
+
+                    with self.assertRaises(ActiveProviderLeasesError):
+                        await agent_runtime.aclose()
+
+                # A new session explicitly resolves the changed Profile once.
+                async with await agent_runtime.open_session(route) as next_session:
+                    self.assertEqual(reader.calls, 2)
+                    self.assertEqual(
+                        next_session.resolved_model.base_url,
+                        server_b.base_url,
+                    )
+                    next_result = await next_session.run("agent-runtime-new-target")
+                    self.assertEqual(next_result.output, "runtime-profile-b")
+
+            self.assertEqual(server_a.request_count, 5)
+            self.assertEqual(server_b.request_count, 1)
+
+            with self.assertRaises(ProviderRuntimeClosedError):
+                await agent_runtime.open_session(route)
 
     async def test_native_agent_executes_tool_calls_and_preserves_usage(self) -> None:
         server = self.make_server("unused")
