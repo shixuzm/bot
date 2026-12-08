@@ -705,6 +705,45 @@ class ConfigRepositoryTests(unittest.TestCase):
         self.assertTrue(backend.path.exists())
         self.assertFalse(repo.secure_store.key_file.exists())
 
+    def test_external_backend_delete_profile_cascades_persisted_routes(self):
+        class MemoryBackend:
+            def __init__(self):
+                self.values = {}
+
+            def get_secret(self, namespace, key):
+                return self.values.get((namespace, key), "")
+
+            def set_secret(self, namespace, key, value):
+                if value:
+                    self.values[(namespace, key)] = value
+                else:
+                    self.values.pop((namespace, key), None)
+
+            def delete_secret(self, namespace, key):
+                self.values.pop((namespace, key), None)
+
+        backend = MemoryBackend()
+        root = Path(self.temp.name)
+        repo = ConfigRepository(
+            config_path=root / "external-route-config",
+            cache_path=root / "external-route-cache",
+            credential_backend=backend,
+        )
+        item = profile("external-route-owner")
+        repo.save_profile(
+            item,
+            credentials=ProviderCredentials(api_key="external-route-secret"),
+        )
+        route = repo.save_route(ModelRoute(profile_id=item.id))
+
+        self.assertIsNotNone(repo.get_route(route.id))
+        repo.delete_profile(item.id)
+
+        self.assertIsNone(repo.get_route(route.id))
+        self.assertEqual(repo.list_routes(), [])
+        self.assertEqual(repo.get_credentials(item.id).api_key, "")
+        self.assertNotIn((item.id, "api_key"), backend.values)
+
     def test_injected_credential_backend_supports_write_and_delete(self):
         class MemoryBackend:
             def __init__(self):
