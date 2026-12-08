@@ -13,6 +13,10 @@ class UnsupportedProtocolError(ProviderError):
     """Adapter 不支持所选协议。"""
 
 
+class DuplicateAdapterRegistrationError(ProviderError):
+    """同一外部协议被重复注册到 Adapter Registry。"""
+
+
 class InvalidConfigurationError(ProviderError):
     """Profile 的 Base URL、协议或模型配置无效。"""
 
