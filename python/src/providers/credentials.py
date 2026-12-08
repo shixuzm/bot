@@ -1,4 +1,4 @@
-""""Provider 运行时凭据；与 Profile 元数据分离，普通序列化不输出秘密。"""
+"""Provider 运行时凭据；与 Profile 元数据分离，普通序列化不输出秘密。"""
 import re
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
