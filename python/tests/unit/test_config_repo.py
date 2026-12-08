@@ -1,5 +1,6 @@
 import json
 import sys
+from concurrent.futures import ThreadPoolExecutor
 import tempfile
 import unittest
 from pathlib import Path
@@ -86,6 +87,56 @@ class ConfigRepositoryTests(unittest.TestCase):
         self.assertEqual(self.repo.list_profiles()[0].id, expected.id)
         self.assertFalse(self.repo.journal_file.exists())
         self.assertEqual(json.loads(self.repo.secrets_file.read_text()), secrets)
+
+
+    def test_transaction_recovery_retries_after_interrupted_document_replacement(self):
+        self.repo._ensure_config_dir()
+        expected = profile("interrupted-recovery")
+        metadata = [expected.model_dump(mode="json", exclude_none=True)]
+        secrets = {expected.id: {}}
+        self.repo._write_json(
+            self.repo.journal_file, {"profiles": metadata, "secrets": secrets}
+        )
+
+        original_write = self.repo._write_json
+        calls = {"count": 0}
+
+        def fail_second_document(path, data):
+            calls["count"] += 1
+            if calls["count"] == 2:
+                raise OSError("simulated interruption")
+            return original_write(path, data)
+
+        self.repo._write_json = fail_second_document
+        try:
+            with self.assertRaisesRegex(OSError, "simulated interruption"):
+                self.repo._recover_transaction()
+        finally:
+            self.repo._write_json = original_write
+
+        self.assertTrue(self.repo.journal_file.exists())
+        self.assertEqual(self.repo.list_profiles()[0].id, expected.id)
+        self.assertFalse(self.repo.journal_file.exists())
+        self.assertEqual(json.loads(self.repo.secrets_file.read_text()), secrets)
+
+    def test_concurrent_profile_writes_preserve_all_profiles_and_credentials(self):
+        count = 12
+
+        def save_one(index):
+            item = profile(f"concurrent-{index}")
+            self.repo.save_profile(
+                item,
+                credentials=ProviderCredentials(api_key=f"key-{index}"),
+            )
+            return item.id
+
+        with ThreadPoolExecutor(max_workers=6) as executor:
+            profile_ids = list(executor.map(save_one, range(count)))
+
+        listed = self.repo.list_profiles()
+        self.assertEqual({item.id for item in listed}, set(profile_ids))
+        for index, profile_id in enumerate(profile_ids):
+            self.assertEqual(self.repo.get_api_key(profile_id), f"key-{index}")
 
     def test_get_profile_rejects_non_list_metadata(self):
         self.repo._ensure_config_dir()
