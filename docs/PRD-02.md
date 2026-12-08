@@ -762,3 +762,15 @@ Provider 返回的 Token 用量必须区分“未提供”与“明确为零”�
 - [x] 轮换恢复重复执行幂等；完成后事务日志清除。
 - [x] 轮换完成后旧密钥备份不能恢复到新密文数据；新备份可恢复。
 - [x] 第三方 CredentialBackend Protocol 保持三个既有方法签名不变。
+
+### 12.19 Provider 配置与凭据参与全局快照（2026-12-08）
+
+ConfigRepository 必须作为 PRD-00 第 12.15 节的 Snapshot Adapter 参与全局备份/恢复；本节不改变既有 CredentialBackend 公共必需方法。
+
+- 内置文件后端建立快照时，使用现有锁顺序 Profile lock → CredentialBackend sidecar lock，先完成待恢复事务，再在同一锁边界内取得 Profile JSON、secrets 密文和对应配置版本/摘要。不得在锁外分别复制两个活动文件。
+- 快照不包含 Fernet key 明文。若用户选择可恢复凭据，独立生成/引用 PRD-02.17 的口令加密密钥备份，并在 Manifest 中绑定密钥备份 ID/摘要及 secrets 快照摘要；恢复必须验证所有密文后才能发布 key。
+- Config/Profile 与内置 secrets 文件之间的本地事务日志必须在快照前恢复到稳定状态；若日志损坏或无法恢复，快照等级不得为 `CONSISTENT`。
+- 第三方 CredentialBackend 没有可选 Snapshot Adapter 时，不得调用其三个基础方法拼凑“快照”；将其标记为外部依赖/未纳入资源。不得为了完成全局备份而新增 CredentialBackend 必需方法或破坏第三方实现兼容。
+- 恢复时先在隔离暂存区验证 Profile、secrets、密钥备份和配置引用；不得覆盖当前活动 Profile 或 key。只有完整验证通过且切换活动数据根时，才允许恢复为活动配置。
+- 验收必须覆盖 Profile 更新与凭据更新并发时的快照一致性、事务日志待恢复时拒绝/先恢复、密钥备份不匹配、外部后端未纳入和重复恢复。
+
