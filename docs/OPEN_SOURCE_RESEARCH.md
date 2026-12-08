@@ -695,13 +695,13 @@ Arco Design 提供 React、Vue 与移动 H5/WebView 组件体系、可定制主�
 
 ### 11.5 统一采用矩阵
 
-| 参考 | 纳入 Bot 的设计 | 主要阶段 | 不直接采用 |
-| --- | --- | --- | --- |
-| T3 Code | 服务端执行权、类型化客户端契约、事务 Outbox、工作区/检查点、远程身份 | PRD-00/03/04/04.5/06/07/08 | T3 Runtime、Effect/TS 技术栈、默认自动 Git 操作 |
-| ACP（T3 接入方式） | 可选 Agent Runtime Adapter、版本协商、命令参数与权限边界 | PRD-02 后续 ADR | 把 ACP 当模型 Provider 协议 |
-| ARCO | 步骤级 Rubric、可解释评分、锚定集、评价版本演进 | PRD-06/09 | V1 强化学习训练、无人监督自我评分 |
-| Arco Design | Token、组件规范、主题和可复用 UI | PRD-07 | 未经 Spike 就锁定 React/Vue 或依赖版本 |
-| Kosmos Arco | Schema 驱动 Block Registry、运行时校验、适配与安全渲染 | PRD-07 后续 | 任意代码生成、未成熟 Registry 的直接依赖 |
+| 参考 | 决策级别 | 纳入 Bot 的设计 | 主要阶段 | 不直接采用 |
+| --- | --- | --- | --- | --- |
+| T3 Code 核心架构 | **采纳原则，Bot 自有实现** | 服务端执行权、类型化客户端契约、事务 Outbox、幂等回执、租约/恢复、工作区/检查点、远程身份和多端同步 | PRD-00/03/04/04.5/06/07/08 | T3 Runtime、Effect/TS 技术栈、默认自动 Git 操作；不得照搬线程级取消语义 |
+| ACP（T3 接入方式） | **有条件采纳，V1 不接入** | 可选 Agent Runtime Adapter、协议版本协商、能力声明、参数数组与权限边界 | PRD-02 后续 ADR | 把 ACP 当模型 Provider 协议；在当前阶段引入第二条 Agent 主路径 |
+| ARCO | **采纳评价思想，不采纳训练管线** | 步骤级 Rubric、可解释诊断、锚定集、版本化评估器与离线对照 | PRD-06/09 | V1 强化学习训练、无人监督自我评分；未获许可复制研究代码/数据 |
+| Arco Design | **采纳设计系统原则，组件包有条件选型** | Token、组件规范、主题、可复用 UI、响应式/触控适配 | PRD-07 | 未经 Spike 就锁定 React/Vue 或依赖版本；将 H5 Mobile 库误作原生 UI |
+| Kosmos Arco | **仅采纳目标架构，后续验证** | Schema 驱动 Block Registry、运行时校验、适配与安全渲染 | PRD-07 后续 | 任意代码生成、把 planned Registry 当成已交付能力或直接依赖未成熟实现 |
 
 ### 11.6 采用门槛与后续验证
 
