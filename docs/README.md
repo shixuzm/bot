@@ -36,6 +36,7 @@ bot/
 │   ├── PRD-02.md
 │   ├── PRD-03.md
 │   ├── PRD-04.md
+│   ├── PRD-09.md
 │   ├── OPEN_SOURCE_RESEARCH.md
 │   ├── OPEN_SOURCE_REFERENCE.md
 │   └── README.md
