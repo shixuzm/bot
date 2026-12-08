@@ -2,7 +2,9 @@
 import json
 import os
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
+from threading import local
 from typing import Protocol, runtime_checkable
 
 import portalocker
@@ -38,6 +40,7 @@ class EncryptedFileCredentialBackend:
         self.path = Path(path).resolve()
         self.lock_file = self.path.with_name(self.path.name + ".lock")
         self.secure_store = secure_store
+        self._lock_state = local()
 
     def get_secret(self, namespace: str, key: str) -> str:
         self._validate_key(namespace, key)
@@ -97,9 +100,24 @@ class EncryptedFileCredentialBackend:
                 data.pop(namespace, None)
             self._write(data)
 
+    @contextmanager
     def _locked(self):
         ensure_directory(self.path.parent, 0o700)
-        return portalocker.Lock(str(self.lock_file), mode="a+", timeout=15)
+        depth = getattr(self._lock_state, "depth", 0)
+        if depth:
+            self._lock_state.depth = depth + 1
+            try:
+                yield
+            finally:
+                self._lock_state.depth = depth
+            return
+
+        with portalocker.Lock(str(self.lock_file), mode="a+", timeout=15):
+            self._lock_state.depth = 1
+            try:
+                yield
+            finally:
+                self._lock_state.depth = 0
 
     @staticmethod
     def _validate_key(namespace: str, key: str) -> None:
