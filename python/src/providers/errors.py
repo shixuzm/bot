@@ -12,6 +12,9 @@ class ProviderNotFoundError(ProviderError):
 class RouteNotFoundError(ProviderError):
     """请求的模型 Route 不存在。"""
 
+class StaleResolvedModelError(ProviderError):
+    """ResolvedModel 与当前 Profile 版本不一致，必须重新解析 Route。"""
+
 
 class UnsupportedProtocolError(ProviderError):
     """Adapter 不支持所选协议。"""
