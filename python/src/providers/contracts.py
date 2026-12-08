@@ -1,7 +1,7 @@
 """内部统一模型调用契约；不暴露厂商 SDK 请求或响应对象。"""
 from enum import Enum
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class ChatRole(str, Enum):
@@ -57,24 +57,34 @@ class StreamEventType(str, Enum):
 
 
 class ModelStreamEvent(BaseModel):
-    """单个流事件。ERROR 只携带安全的错误码/摘要，不携带原始异常或凭据。"""
+    """单个流事件。
+
+    error_message 仅为旧调用方的兼容输入，不参与 repr、序列化或对外输出。
+    对外安全摘要必须由错误码映射生成，禁止传递底层异常文本。
+    """
+
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     type: StreamEventType
     text_delta: str = ""
     usage: UsageInfo | None = None
-    error_code: str | None = None
-    error_message: str | None = None
+    error_code: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_]*$")
+    error_message: str | None = Field(default=None, max_length=256, repr=False, exclude=True)
 
     @model_validator(mode="after")
     def validate_payload(self) -> "ModelStreamEvent":
         if self.type == StreamEventType.USAGE and self.usage is None:
             raise ValueError("usage 事件必须包含 usage")
-        if self.type == StreamEventType.ERROR and not self.error_code:
-            raise ValueError("error 事件必须包含 error_code")
+        if self.type == StreamEventType.ERROR and not (self.error_code and self.error_code.strip()):
+            raise ValueError("error 事件必须包含非空 error_code")
         if self.type != StreamEventType.USAGE and self.usage is not None:
             raise ValueError("只有 usage 事件可以携带 usage")
-        if self.type != StreamEventType.ERROR and (self.error_code or self.error_message):
-            raise ValueError("只有 error 事件可以携带错误信息")
+        if self.type != StreamEventType.TEXT_DELTA and self.text_delta:
+            raise ValueError("只有 text_delta 事件可以携带文本增量")
+        if self.type != StreamEventType.ERROR and self.error_code:
+            raise ValueError("只有 error 事件可以携带 error_code")
+        if self.type == StreamEventType.ERROR and self.text_delta:
+            raise ValueError("error 事件不能携带文本增量")
         return self
 
 
