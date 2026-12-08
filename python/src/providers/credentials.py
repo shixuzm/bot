@@ -4,7 +4,7 @@ import re
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
-_HEADER_NAME = re.compile(r"[!#$%&'*+.^_\`|~0-9A-Za-z-]+")
+_HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
 
 
 class ProviderCredentials(BaseModel):
