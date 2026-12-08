@@ -10,7 +10,7 @@ import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-import httpx
+import httpx2 as httpx
 from openai import AsyncOpenAI
 from pydantic_ai import Agent
 from pydantic_ai.models.openai import OpenAIChatModel
@@ -411,6 +411,7 @@ class PydanticAINativeProviderSpikeTests(unittest.IsolatedAsyncioTestCase):
             transport=_TrackingAsyncTransport(stream_closed),
             timeout=5,
         )
+        self.addAsyncCleanup(http_client.aclose)
         agent = self.make_agent(
             server,
             "profile-concurrent",
