@@ -138,6 +138,25 @@ class CredentialContractTests(unittest.TestCase):
         value = ProviderCredentials(headers={"X-Trace-Id": "abc-123"})
         self.assertEqual(value.headers, {"X-Trace-Id": "abc-123"})
 
+    def test_api_key_rejects_control_characters_without_echoing_secret(self) -> None:
+        from providers.credentials import ProviderCredentials
+
+        secret = "sk-test-api-key-secret"
+        for invalid_api_key in (f"{secret}\\r\\nInjected: yes", f"{secret}\\x00"):
+            with self.subTest(invalid_api_key=invalid_api_key), self.assertRaises(ValidationError) as raised:
+                ProviderCredentials(api_key=invalid_api_key)
+
+            self.assertNotIn(secret, str(raised.exception))
+
+    def test_api_key_preserves_normal_value_without_serializing_secret(self) -> None:
+        from providers.credentials import ProviderCredentials
+
+        secret = "sk-test-compatible-key"
+        value = ProviderCredentials(api_key=secret)
+        self.assertEqual(value.api_key, secret)
+        self.assertNotIn(secret, repr(value))
+        self.assertNotIn(secret, str(value.model_dump(mode="json")))
+
     def test_invalid_header_validation_does_not_echo_secret_input(self) -> None:
         from providers.credentials import ProviderCredentials
 
