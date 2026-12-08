@@ -618,3 +618,21 @@ PydanticAI Agent Runtime
 - 不同事件循环使用隔离的 Client/Runtime；跨循环误用必须被拒绝或通过独立实例规避。
 - 注入 PydanticAI Provider 的外部 HTTP Client 不得被 Agent context manager 关闭；由 Bot Runtime 关闭并验证关闭次数恰为一次。
 - 并发、单请求取消、流中取消和异常中止均无资源泄漏或终态错乱。
+
+### 12.12 UsageInfo 缺失值语义（确认决策，2026-12-08）
+
+Provider 返回的 Token 用量必须区分“未提供”与“明确为零”，不得用默认零值伪装缺失数据。
+
+- `prompt_tokens`、`completion_tokens`、`total_tokens` 均允许为非负整数或 `null`。
+- 上游未提供的字段统一表示为 `null`；上游明确报告为 `0` 时保留 `0`。
+- 不根据其他字段推算缺失值。例如只收到 `prompt_tokens=10` 时，另外两个字段保持 `null`。
+- 仅当三个字段均为非空整数时，才校验 `total_tokens = prompt_tokens + completion_tokens`。
+- 下游统计、展示和额度逻辑必须显式处理 `null`，不得将其隐式当作零；只有明确标记为估算值的独立逻辑才允许计算估算用量。
+- 这是内部契约语义修正；当前检索未发现生产代码直接读取这些字段并依赖默认零值。新增 Adapter 必须按此规则归一化各 Provider 的 usage 响应。
+
+验收要求：
+- [ ] 完全缺失 usage 时三个字段均为 `null`。
+- [ ] 部分字段缺失时，已提供字段保留原值，未提供字段为 `null`。
+- [ ] 明确的零值仍为整数 `0`。
+- [ ] 只有三个字段完整时才执行总量一致性校验。
+- [ ] 序列化结果保留 `null`，调用方不得把未知值显示为真实零用量。
