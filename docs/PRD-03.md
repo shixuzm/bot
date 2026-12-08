@@ -110,7 +110,7 @@ Run/Attempt 至少覆盖 QUEUED、RUNNING、WAITING_INPUT、WAITING_APPROVAL、P
 - source：本地用户操作或内部组件；
 - principal_id：由内核认证的发起主体；系统恢复/迁移事件使用明确的 system_service Principal；
 - policy_decision_id：适用时关联本次授权决策；不得把客户端传入值当作决策证明；
-- occurred_at：事件发生时间；
+- occurred_at_utc：UTC 事件发生时间；
 - sequence：任务内单调递增序号；
 - payload：经过 Schema 校验的最小业务数据；
 - correlation_id / causation_id：可选关联链。
