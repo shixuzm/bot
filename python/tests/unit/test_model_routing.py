@@ -11,9 +11,22 @@ from providers.errors import (
     InvalidConfigurationError,
     ModelNotFoundError,
     ProviderNotFoundError,
+    RouteNotFoundError,
     UnsupportedProtocolError,
 )
 from providers.routing import ModelRoute, ModelRouter, ResolvedModel
+
+
+class FakeRouteReader:
+    def __init__(self, route: ModelRoute | None) -> None:
+        self.route = route
+        self.calls: list[str] = []
+
+    def get_route(self, route_id: str) -> ModelRoute | None:
+        self.calls.append(route_id)
+        if self.route is None or self.route.id != route_id:
+            return None
+        return self.route
 
 
 class FakeProfileReader:
@@ -70,12 +83,35 @@ class ModelRouterTests(unittest.TestCase):
                 base_url="https://provider.example/v1",
                 model_id="model-b",
                 profile_version=profile.updated_at.isoformat(),
+                route_version=route.updated_at.isoformat(),
             ),
         )
         self.assertNotIn("api_key", repr(resolved))
         self.assertNotIn("Authorization", repr(resolved))
         with self.assertRaises(FrozenInstanceError):
             resolved.base_url = "https://other.example/v1"
+
+    def test_resolves_persisted_route_id_once(self) -> None:
+        profile = make_profile()
+        route = ModelRoute(id="stored-route", profile_id=profile.id, model_id="model-b")
+        profile_reader = FakeProfileReader(profile)
+        route_reader = FakeRouteReader(route)
+        router = ModelRouter(profile_reader, route_reader=route_reader)
+
+        resolved = router.resolve("stored-route")
+
+        self.assertEqual(route_reader.calls, ["stored-route"])
+        self.assertEqual(profile_reader.calls, [profile.id])
+        self.assertEqual(resolved.route_id, route.id)
+        self.assertEqual(resolved.route_version, route.updated_at.isoformat())
+        self.assertEqual(resolved.model_id, "model-b")
+
+    def test_missing_persisted_route_id_is_rejected(self) -> None:
+        with self.assertRaises(RouteNotFoundError):
+            ModelRouter(
+                FakeProfileReader(make_profile()),
+                route_reader=FakeRouteReader(None),
+            ).resolve("missing-route")
 
     def test_uses_profile_default_model_when_route_does_not_override(self) -> None:
         profile = make_profile(default_model_id="model-a")
