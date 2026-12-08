@@ -38,7 +38,8 @@ def normalize_chat_role(value: str) -> ChatRole:
     try:
         return ChatRole(value)
     except ValueError as exc:
-        raise InvalidConfigurationError(f"不支持的消息角色: {value}") from exc
+        # 不把调用方提供的原始角色值写入异常，避免错误文本成为回显通道。
+        raise InvalidConfigurationError("不支持的消息角色") from exc
 
 
 def normalize_message(raw: Mapping[str, Any]) -> ChatMessage:
