@@ -52,7 +52,7 @@ class SecureStore:
                 return self.key_file.read_bytes()
         finally:
             temp_path.unlink(missing_ok=True)
-            _fsync_directory(self.key_file.parent)
+            fsync_directory(self.key_file.parent)
 
     def encrypt_secret(self, plaintext: str) -> str:
         if not isinstance(plaintext, str):
