@@ -2,10 +2,10 @@
 import json
 import os
 import tempfile
-
-import portalocker
 from pathlib import Path
 from typing import Protocol, runtime_checkable
+
+import portalocker
 
 from .secure_store import SecureStore
 from ._filesystem import ensure_directory, fsync_directory
@@ -35,7 +35,7 @@ class EncryptedFileCredentialBackend:
     FILE_MODE = 0o600
 
     def __init__(self, path: Path, secure_store: SecureStore):
-        self.path = Path(path)
+        self.path = Path(path).resolve()
         self.lock_file = self.path.with_name(self.path.name + ".lock")
         self.secure_store = secure_store
 
