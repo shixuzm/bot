@@ -157,7 +157,7 @@ class AgentRuntime:
 
     async def open_session(
         self,
-        route: ModelRoute,
+        route: ModelRoute | str,
         *,
         agent_options: Mapping[str, Any] | None = None,
     ) -> AgentSession:
