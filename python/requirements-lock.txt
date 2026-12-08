@@ -25,6 +25,8 @@ attrs==26.1.0
     #   jsonschema
     #   jsonschema-path
     #   referencing
+authlib==1.9.11
+    # via fastmcp-slim
 beartype==0.23.1
     # via py-key-value-aio
 cachetools==8.0.5
@@ -44,6 +46,7 @@ click==8.5.1
 cryptography==51.0.1
     # via
     #   -r requirements.in
+    #   authlib
     #   joserfc
     #   pyjwt
 cyclopts==5.7.3
@@ -90,7 +93,9 @@ idna==3.21
 jiter==0.19.0
     # via openai
 joserfc==1.8.0
-    # via fastmcp-slim
+    # via
+    #   authlib
+    #   fastmcp-slim
 jsonref==1.1.0
     # via fastmcp-slim
 jsonschema==4.26.0
