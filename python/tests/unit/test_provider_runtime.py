@@ -93,10 +93,7 @@ class ProviderRuntimeTests(unittest.IsolatedAsyncioTestCase):
         runtime = ProviderRuntime(FakeCredentialReader())
         first = await runtime.acquire(resolved_model())
         second = await runtime.acquire(
-            resolved_model(
-                base_url="https://other-provider.example/v1",
-                profile_version="2026-12-08T00:01:00+00:00",
-            )
+            resolved_model(base_url="https://other-provider.example/v1")
         )
 
         self.assertEqual(runtime.active_client_count, 2)
