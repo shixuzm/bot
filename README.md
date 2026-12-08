@@ -11,6 +11,7 @@
 - [PRD-03 任务与人工审查](docs/PRD-03.md)
 - [PRD-04 Worker 执行](docs/PRD-04.md)
 - [PRD-09 底层自我迭代进化引擎](docs/PRD-09.md)
+- [PRD-10 底层知识库引擎](docs/PRD-10.md)
 - [开发结构与自检说明](docs/README.md)
 - [开源项目调研与复用决策](docs/OPEN_SOURCE_RESEARCH.md) — GitHub/Gitee 类似项目、许可证初筛、阶段映射与复用准入规则
 - [开源项目参考内容库](docs/OPEN_SOURCE_REFERENCE.md) — 已确认参考项目档案、横向对照与源码审查清单
@@ -92,6 +93,7 @@ MCP 自检只读取工具清单，不发起真实模型请求。真实模型连�
 ### 尚未实现
 
 - 底层 Evolution Engine：经验记忆、诊断、改进提案、隔离实验、评估、策略版本发布与回滚已纳入 PRD-09 计划，尚无运行时代码。
+- 底层 Knowledge Engine：知识源管理、文档导入解析、SQLite/FTS 检索、可选语义检索、权限过滤和引用构建已纳入 PRD-10 计划，尚无运行时代码。
 - Provider Registry、OpenAI Chat HTTP/SSE Adapter、Provider Factory。
 - 模型目录获取、缓存、规范化和能力解析。
 - TaskPackage、人工审查批准/驳回闸门。
