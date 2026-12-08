@@ -653,14 +653,20 @@ Bot 的安全化落地：
 - [React 组件库](https://github.com/arco-design/arco-design)。
 - [Vue 组件库](https://github.com/arco-design/arco-design-vue)。
 - [官方资源索引](https://github.com/arco-design/awesome-arco)。
+- [React 最新发布记录](https://github.com/arco-design/arco-design/releases)。
+- [Vue 最新发布记录](https://github.com/arco-design/arco-design-vue/releases)。
+- [Arco Design Mobile](https://github.com/arco-design/arco-design-mobile)。
 
-Arco Design 提供 React、Vue 和移动端组件体系、可定制主题与设计资源；官方 React 仓库标注 MIT。可借鉴的是设计系统治理方式：统一 Design Tokens、组件语义、主题、组件级定制、可复用业务组件、无障碍和文档化示例。
+Arco Design 提供 React、Vue 与移动 H5/WebView 组件体系、可定制主题和设计资源；React、Vue 与 Mobile 官方仓库均标注 MIT。以 2026-12-08 可见的 GitHub Releases 为准，React 最新发布标签为 2.66.17，Vue 最新发布标签为 2.59.0；但 React 仓库 main 分支 package.json 显示 2.66.16，说明“main 分支版本”与“最新发布标签”可能不同，Bot 不能仅凭 main 分支推断依赖版本，正式采用必须锁定具体发布标签/包版本并复核其依赖树。Mobile 库定位为移动 H5/WebView，提供 50+ 组件、按需引入、主题配置和 SSR 能力，不等于原生 Android/iOS 组件库。
+
+可借鉴的是设计系统治理方式：统一 Design Tokens、语义组件、全局/组件级主题配置、按需加载、组件文档与示例，以及桌面/移动不同交互密度的适配。公开 README 和主题文档可以证明其具备主题定制能力，但不能替代 Bot 对键盘导航、屏幕阅读器、对比度、焦点管理、触控目标和 reduced-motion 的独立无障碍审计。
 
 对 Bot 的采用：
 - PRD-07 建立 Bot 自己的设计 Token 与语义化组件层，统一颜色、间距、字体、状态、层级、圆角和动效；避免各页面硬编码视觉值。
 - 将常用 UI 组件、任务状态组件、审批组件、Artifact/Diff 视图和空/错误/加载状态沉淀为可复用组件。
 - 桌面端技术选型仍通过 PRD-07.1 Spike 决定；Arco React/Vue 是候选比较对象，不在本轮直接确定框架或增加依赖。
-- 采用前须复核目标版本、许可证、浏览器/Electron/目标平台支持、维护活跃度、依赖和无障碍质量。
+- 采用前须复核目标版本、许可证、浏览器/Electron/目标平台支持、维护活跃度、依赖和无障碍质量；版本选择以正式发布标签和锁文件为准，不使用浮动 main。
+- Mobile 组件只作为 H5/WebView 候选；若桌面产品需要原生移动端，必须另行评估原生 UI 技术栈，不能把 Mobile React 组件库当成原生控件。
 
 ### 11.4 Kosmos Arco：受约束的生成式 UI
 
