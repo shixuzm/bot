@@ -172,7 +172,6 @@ class ProviderRuntimeTests(unittest.IsolatedAsyncioTestCase):
         runtime = ProviderRuntime(FakeCredentialReader())
         lease = await runtime.acquire(resolved_model())
         entry = next(iter(runtime._entries.values()))
-        original_close = entry.client.close
         close_calls = 0
 
         async def fail_twice_then_close() -> None:
@@ -206,7 +205,9 @@ class ProviderRuntimeTests(unittest.IsolatedAsyncioTestCase):
             await runtime.acquire(resolved_model())
 
 
-    async def test_cancelled_lease_close_observes_background_cleanup_failure(self) -> None:
+    async def test_cancelled_lease_close_observes_background_cleanup_failure(
+        self,
+    ) -> None:
         runtime = ProviderRuntime(FakeCredentialReader())
         lease = await runtime.acquire(resolved_model())
         entry = next(iter(runtime._entries.values()))
