@@ -1,6 +1,6 @@
 # Bot — 本地多 Provider AI Agent
 
-当前仓库处于 Python 内核开发阶段。`main` 保持稳定主线，`testing` 专用于验证；测试分支已完成 PRD-02.2 不可变 Adapter Registry，并按 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Provider 作为唯一 Agent 模型执行路径。CI #478 已通过首轮 ModelRoute/ModelRouter/ResolvedModel/ProviderRuntime 与应用层 AgentRuntime/AgentSession 测试，覆盖工具调用、流式、固定路由和取消兄弟会话隔离；CLI/Worker/服务入口接线、持久化 Route/Gateway 目标和完整生命周期压力回归仍未完成，PRD-02 整体尚未验收。任务审查闸门、Worker 分发、内部协作、结果汇聚和桌面应用尚未实现。
+当前仓库处于 Python 内核开发阶段。`main` 保持稳定主线，`testing` 专用于验证；测试分支已完成 PRD-02.2 不可变 Adapter Registry，并按 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Provider 作为唯一 Agent 模型执行路径。CI #468/#478/#517 已通过 ModelRoute/ModelRouter/ResolvedModel/ProviderRuntime、AgentRuntime/AgentSession 与 BotApplication 组合入口的首轮验证；CI #509 通过共享 Client 关闭失败后的资源保留与重试清理。CLI/Worker/服务入口接线、持久化 Gateway 目标、真实业务工具、结构化输出、多轮历史和完整生产生命周期压力回归仍未完成，PRD-02 整体尚未验收。任务审查闸门、Worker 分发、内部协作、结果汇聚和桌面应用尚未实现。
 
 ## 文档入口
 
@@ -115,4 +115,4 @@ MCP 自检只读取工具清单，不发起真实模型请求。真实模型连�
 
 ## 6. 开发推进
 
-阶段划分、依赖顺序、开源复用许可证边界和验收要求以 [docs/PRD.md](docs/PRD.md) 为准。`testing` 当前推进 PRD-02.3-A：方案 A 已由 [ADR-001](docs/ADR-001-pydanticai-native-provider.md) 选定，CI #478 已验证路由解析、PydanticAI ProviderRuntime、AgentRuntime/AgentSession、工具/流式固定路由和并发取消隔离；下一步接入 CLI/Worker/服务入口，完成 Route/Gateway 持久化与高并发/取消/关闭故障注入回归。PRD-02.3-A 全部通过前不更新 `main`，PR-2 仍为草稿。PRD-09 Evolution Engine 与 PRD-10 Knowledge Engine 已完成架构计划，尚未实现运行时代码。
+阶段划分、依赖顺序、开源复用许可证边界和验收要求以 [docs/PRD.md](docs/PRD.md) 为准。`testing` 当前推进 PRD-02.3-A：方案 A 已由 [ADR-001](docs/ADR-001-pydanticai-native-provider.md) 选定；ModelRouter/ResolvedModel/ProviderRuntime、AgentRuntime/AgentSession 与 BotApplication 组合入口已有首轮实现，CI #468/#478/#517 已通过，CI #509 已验证共享 Client 关闭失败后的资源保留与重试清理。下一步接入 CLI/Worker/服务入口，完成 Route/Gateway 持久化、真实业务工具、结构化输出、多轮历史与高并发/关闭故障注入回归。PRD-02.3-A 全部通过前不更新 `main`，PR-2 仍为草稿。PRD-09 Evolution Engine 与 PRD-10 Knowledge Engine 已完成架构计划，尚未实现运行时代码。
