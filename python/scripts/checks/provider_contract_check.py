@@ -125,7 +125,28 @@ def check_default_compat() -> None:
     )
     error_payload = normalize_stream_event(error_event)
     assert error_payload["error_code"] == "provider_response_error"
-    assert error_payload["error_message"] == "upstream response failed"
+    assert error_payload["error_message"] == "模型服务返回无效响应"
+    assert error_event.error_message == "upstream response failed"
+    assert "error_message" not in error_event.model_dump(mode="json")
+    assert "upstream response failed" not in repr(error_event)
+    assert "upstream response failed" not in error_event.model_dump_json()
+
+    secret_error = ModelStreamEvent(
+        type="error",
+        error_code="provider_response_error",
+        error_message="Authorization: Bearer sk-test-do-not-leak",
+    )
+    for rendered in (
+        repr(secret_error),
+        str(secret_error.model_dump(mode="json")),
+        secret_error.model_dump_json(),
+        str(normalize_stream_event(secret_error)),
+    ):
+        assert "sk-test-do-not-leak" not in rendered
+        assert "Authorization" not in rendered
+    assert normalize_stream_event(
+        ModelStreamEvent(type="error", error_code="unknown_upstream_code")
+    )["error_message"] == "模型服务请求失败"
 
     ensure_default_protocol(DEFAULT_PROTOCOL)
     for protocol in ProviderProtocol:
