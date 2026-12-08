@@ -43,7 +43,7 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 | agentic-backoffice | [altanziya/agentic-backoffice](https://github.com/altanziya/agentic-backoffice) · MIT | 工具白名单、写入路径约束、人工批准、预算闸门、审计记录和真实任务评测 | **PRD-03/04 安全参考**；其 Claude Agent SDK/业务样例不直接引入 |
 | llm_bridge | [SantanderAI/llm_bridge](https://github.com/SantanderAI/llm_bridge) · Apache-2.0 | 极简统一 LLMClient、薄 Adapter、可选厂商 SDK、Mock/Callable 后端 | **PRD-02 对照参考**；Bot 保留现有自有契约，比较接口差异后只吸收必要设计 |
 | DeskAgent | [deskagent-ai/community](https://github.com/deskagent-ai/community) · AGPL-3.0（含 Plugin Exception，需逐项核对） | 本地优先、多模型、MCP Hub、Agent/Skill 配置和本地 UI | **只作产品功能参考**；AGPL 与插件例外需特别审查，不复制代码、不新增依赖 |
-| BootAgent | [MaimoryLab/BootAgent](https://github.com/MaimoryLab/BootAgent) · Apache-2.0 | 桌面 Agent 管理、Provider 设置、环境检测、导入导出、任务中心、升级和发布包校验 | **PRD-06.5 产品/交付参考**；项目主要使用 Go/Wails，不复用其实现到 Python 内核 |
+| BootAgent | [MaimoryLab/BootAgent](https://github.com/MaimoryLab/BootAgent) · Apache-2.0 | 桌面 Agent 管理、Provider 设置、环境检测、导入导出、任务中心、升级和发布包校验 | **PRD-07 产品/交付参考**；项目主要使用 Go/Wails，不复用其实现到 Python 内核 |
 | WorkWit-AI-Agent（Gitee） | [crane-in-clear-sky/WorkWit-AI-Agent](https://gitee.com/crane-in-clear-sky/WorkWit-AI-Agent) · Gitee 页面自述 MIT，待核验 | 多模型、MCP 连接器、技能、沙箱执行和权限管理的产品组合 | **待核验候选**；先确认上游仓库、实际 LICENSE、提交历史和依赖；完成前只参考公开功能描述，不复制代码或引入依赖 |
 
 补充说明：以上许可证为本轮公开仓库页面/项目声明的初筛信息；实际采用前仍须核对选定 commit 的 LICENSE、NOTICE、依赖和文件级版权。DeskAgent 的 AGPL-3.0 与 Plugin Exception 不能简化成普通宽松许可证；未完成法务/分发方式评估前仅作功能参考。候选仓库的活跃度、版本和许可证可能变化，阶段实施前重新核验。
@@ -138,7 +138,7 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 | Gitee — [SGME 拾光记忆引擎](https://gitee.com/freehul/sgme) | Gitee 项目页可检索到 Python 记忆引擎，涉及跨会话/多 Agent 记忆、技能和知识库；项目页展示更新信息。 | PRD-03 会话/记忆、PRD-06 证据与知识 | **B：重点研究设计**。仍须选定 commit，核验 LICENSE、代码、测试、存储格式、备份/删除语义和依赖；未完成前不复制代码、不引入依赖。 |
 | Gitee — [WorkWit-AI-Agent](https://gitee.com/crane-in-clear-sky/WorkWit-AI-Agent) | Gitee 项目页自述 MIT，涉及 FastAPI、SQLite、多模型、MCP、沙箱和权限管理。 | PRD-03 审批、PRD-04 Worker、安全 | **B/C：待核验候选**。页面自述许可证不等于已核实 LICENSE；需要确认上游、文件内容、提交历史和许可证文本。 |
 | Gitee — [AI Helper](https://gitee.com/xiweicheng/ai-helper) | 项目页显示浏览器 Agent、MCP 工具和多 Agent 相关能力及提交/标签信息。 | MCP 工具接入、工具调用、外部集成 | **B：组件设计参考**。需确认当前维护状态、许可证、代码实际语言/架构和可独立复用边界。 |
-| Gitee — [a4agent](https://gitee.com/eogee/a4agent) | Gitee 页面显示多 Provider、MCP 和桌面任务管理；项目发布信息指向 GitHub 上游。 | PRD-02 Provider、PRD-06.5 桌面壳 | **B：镜像/上游对照**。不计为独立 Gitee 原创项目；以真实上游选定 commit 和许可证为准。 |
+| Gitee — [a4agent](https://gitee.com/eogee/a4agent) | Gitee 页面显示多 Provider、MCP 和桌面任务管理；项目发布信息指向 GitHub 上游。 | PRD-02 Provider、PRD-07 桌面壳 | **B：镜像/上游对照**。不计为独立 Gitee 原创项目；以真实上游选定 commit 和许可证为准。 |
 | GitLab — [opencode-memory](https://gitlab.com/ghavenga/opencode-memory) | GitLab 项目页描述为 OpenCode 会话的持久化语义记忆 MCP Server，并显示项目创建/更新时间信息。 | PRD-03 会话记忆、MCP、SQLite/向量检索 | **B：候选**。尚未完成源码、LICENSE、依赖和数据删除/迁移审查；不得仅凭项目描述认定安全或可复用。 |
 | GitLab — [agents-govern-framework](https://gitlab.com/janipaijanen/agents-govern-framework) | 项目说明区分框架内容 CC BY-SA 4.0 与工具代码 MIT。 | PRD-03 TaskPackage 审批、审计治理 | **B：仅作治理设计参考**。内容与代码许可证不同；复制任何文件前必须按文件类别核验适用许可证和署名/相同方式共享义务。 |
 | PyPI — [py-agent-framework](https://pypi.org/project/py-agent-framework/) | PyPI 页面列出 0.2.1、MIT、Python >=3.11、Alpha；提供基于 PydanticAI 的 SQLite/PostgreSQL 会话持久化、上下文管理和生命周期扩展。 | PRD-03 会话持久化、上下文压缩、事件钩子 | **B：高相关候选**。其 API/版本较早且处于 Alpha；先检查 sdist、上游仓库、测试和与当前 PydanticAI 锁定版本的兼容性。优先比较设计，不直接替换现有实现。 |
@@ -278,14 +278,14 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 | --- | --- | --- | --- |
 | Grok Bot | xAI 产品形态的公开介绍，以及社区替代实现；Grok Bot 本身不是可直接复用的开源代码库。 | 命名明确的常驻 Agent、持久任务、独立工作环境、Agent 间交接、用户审批、可学习的流程/技能。 | 借鉴产品模型，不复制其云 VM 方案；Bot V1 先本地任务持久化和串行 Worker。 |
 | OpenSuperBot | https://github.com/wolfqing/OpenSuperBot；仓库 README 声明 MIT。 | 每个 Bot 独立工作目录/计算环境、凭据留在各自浏览器配置、Gateway 负责路由、容器隔离可选。 | PRD-04.5/安全阶段研究隔离模型；不得把“不同工作目录”当作强安全隔离。 |
-| Hermes Studio | https://github.com/JPeetz/Hermes-Studio；README 声明 MIT，并说明其基于 hermes-workspace。 | 工作台聚合会话、技能、记忆、MCP、审批、计划任务、SSE 实时状态；Gateway API 与纯 OpenAI-compatible chat 能力分层。 | 主要作为 PRD-06.5 UI/运维工作台参考；不将其 UI 项目作为 Bot 内核依赖。需同时审查上游 hermes-workspace 的许可证与来源。 |
+| Hermes Studio | https://github.com/JPeetz/Hermes-Studio；README 声明 MIT，并说明其基于 hermes-workspace。 | 工作台聚合会话、技能、记忆、MCP、审批、计划任务、SSE 实时状态；Gateway API 与纯 OpenAI-compatible chat 能力分层。 | 主要作为 PRD-07 UI/运维工作台参考；不将其 UI 项目作为 Bot 内核依赖。需同时审查上游 hermes-workspace 的许可证与来源。 |
 | OpenMAIC | https://github.com/THU-MAIC/OpenMAIC；LICENSE 已核验为 MIT。 | 多 Agent 角色协作、长任务会话、内容工件、编辑/撤销、PBL 里程碑、异步作业、技能跨入口调用。 | 作为 PRD-05/06 多角色协作和结果工件的参考；课程/幻灯片/教育业务不进入 Bot 通用内核。其当前运行栈包含 Node/pnpm/PostgreSQL，不代表适合 Bot V1。 |
 | Text-to-CAD | https://github.com/earthtojake/text-to-cad；LICENSE 已核验为 MIT。 | 将专业领域工作流拆成 Agent Skill + CLI/独立工具 + 产物格式；跨 Claude、Codex、OpenClaw、Hermes 等 Agent 分发；有测试、安装/升级/移除文档。 | 作为未来外部技能/工具包的样板；Bot 应定义自己的 Skill/Tool manifest、版本、权限和兼容性，而非把 CAD 依赖放进核心。安装脚本和自动更新必须先做供应链审查。 |
 | DeepSeek Harness（官方） | https://github.com/deepseek-ai/deepseek-harness；官方仓库声明 MIT，处于 Developer Preview，明确提示可能有破坏性兼容变化。 | Cordis 插件树、服务与类型化事件、可逆注册效果、Profile/Bundle 组合、模型/工具/会话/Agent Loop 都可替换；Python SDK 可嵌入。 | 高优先级架构研究对象。研究插件生命周期、服务注册、事件契约和最小 Profile；Bot 继续保持 Python 内核，借鉴接口思想，不因其 Cordis/Node 架构而整体迁移。 |
 | DeepSeek-Reasonix | https://github.com/esengine/deepseek-reasonix；MIT；仓库公告称 2026-11-12 起归档、停止维护，最终版本 v2.61.0。 | 计划模式、逐步权限、禁止规则、文件修改前快照/按回合撤销、项目范围读写执行、模型可替换。 | 只作为历史设计样本与测试用例来源；不引入依赖、不直接复制代码，除非固定版本后重新审查。 |
 | OpenClaw（用户称 OpenClaw 2.0） | 可明确核验的上游为 https://github.com/openclaw/openclaw；MIT。公开搜索中的 Openclaw-2.0 同名仓库存在多个不相关结果，不能据名称确认是官方 2.0。 | Gateway 控制面、插件 SDK、Skills 与 Bundle 分层、工具策略、Provider/Harness 插件化、MCP/A2A/ACP 等标准协议、会话和多渠道接入。 | 高优先级参考：重点研究插件 SDK 稳定边界、技能与可执行插件区分、工具策略和 Gateway。以官方 openclaw/openclaw 为基准，不跟随同名第三方仓库。 |
 | Claude Code | Anthropic 官方产品/文档；不是可按 MIT 等开源许可整体复制的项目。 | 工具权限、hooks、subagents、MCP、会话上下文压缩、工作区隔离、人工确认与生命周期扩展。 | 仅参考公开文档和 Agent SDK 合法公开接口；不复制闭源实现，不依赖未公开协议。对 hooks/命令执行采用严格信任和权限边界。 |
-| MindCenter | 当前检索到的明确结果是阿里云无影相关产品中的 MindCenter 任务岛/桌面入口，不是已确认的独立开源仓库。 | 集中查看运行任务、待审批动作、已完成结果、快速搜索、桌面浮动任务入口。 | 仅作为 PRD-06.5 任务中心交互参考；不能列为可复用开源代码。 |
+| MindCenter | 当前检索到的明确结果是阿里云无影相关产品中的 MindCenter 任务岛/桌面入口，不是已确认的独立开源仓库。 | 集中查看运行任务、待审批动作、已完成结果、快速搜索、桌面浮动任务入口。 | 仅作为 PRD-07 任务中心交互参考；不能列为可复用开源代码。 |
 
 ### 9.2 名称尚未唯一确认的条目
 
@@ -363,7 +363,7 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 | 确认名称 | 已核验来源与事实 | 对 Bot 的借鉴 | 采用边界/状态 |
 | --- | --- | --- | --- |
 | BinLiAI | 已按精确名称及相关组合词检索 GitHub 仓库目录，当前未找到可唯一确认的项目。 | 暂无可核验的功能或架构结论。 | **待补充来源**。不得根据名称推断项目内容、许可证或维护状态；需要用户提供仓库链接或组织/作者信息。 |
-| Omarchy AI | [omribenami/Omarchy-AI](https://github.com/omribenami/Omarchy-AI)。已读取 README 与 LICENSE；仓库声明 MIT，README 标注 Python 3.12+、pre-alpha，定位为 Omarchy/Hyprland 桌面 Agent Harness。README 描述后台 Task Runtime、任务规划与 Worker 路由、约 90 个类型化工具、系统命令入口、证据驱动完成验证、风险操作人工批准、后台监视任务，以及 Claude Code/Codex 等编码代理协作。 | PRD-03/04：任务验收条件与证据验证、后台任务状态；PRD-04.5：高风险操作审批、命令/系统工具权限、工作区与终端隔离；PRD-06.5：桌面任务入口与状态呈现。 | **重点架构参考，不作为 V1 依赖**。项目面向特定 Linux 桌面环境，且处于 pre-alpha；不得将其 Omarchy 命令、系统控制权限或安装方式直接移植到跨平台 Bot。MIT 仅是仓库主许可证初筛，实际复用仍须核验选定 commit、文件版权和传递依赖。 |
+| Omarchy AI | [omribenami/Omarchy-AI](https://github.com/omribenami/Omarchy-AI)。已读取 README 与 LICENSE；仓库声明 MIT，README 标注 Python 3.12+、pre-alpha，定位为 Omarchy/Hyprland 桌面 Agent Harness。README 描述后台 Task Runtime、任务规划与 Worker 路由、约 90 个类型化工具、系统命令入口、证据驱动完成验证、风险操作人工批准、后台监视任务，以及 Claude Code/Codex 等编码代理协作。 | PRD-03/04：任务验收条件与证据验证、后台任务状态；PRD-04.5：高风险操作审批、命令/系统工具权限、工作区与终端隔离；PRD-07：桌面任务入口与状态呈现。 | **重点架构参考，不作为 V1 依赖**。项目面向特定 Linux 桌面环境，且处于 pre-alpha；不得将其 Omarchy 命令、系统控制权限或安装方式直接移植到跨平台 Bot。MIT 仅是仓库主许可证初筛，实际复用仍须核验选定 commit、文件版权和传递依赖。 |
 | OpenClaw | 官方上游 [openclaw/openclaw](https://github.com/openclaw/openclaw)。已读取 README 与 LICENSE；仓库声明 MIT。README 描述本地 Gateway 控制面，管理 sessions/tools/events/channel connections；模型与 Agent harness 可替换为插件，Tools、Skills、Plugins 分层扩展，并强调主机工具执行与 sandbox 配置的安全边界。 | PRD-00/后续插件设计：Gateway 控制面与执行面分离、插件化 Provider/Harness；PRD-04/04.5：工具策略、沙箱与不可信输入；PRD-05/06：会话、事件和渠道接入；外部集成优先采用稳定协议 Adapter。 | **高优先级架构参考，不整体引入**。本项目名称统一为 OpenClaw，不再称“OpenClaw 2.0”；以官方仓库为上游基准，不把第三方同名仓库视为官方版本。OpenClaw 运行栈与 Bot 当前 Python 技术路线不同，只吸收边界和设计，不跟随其内部 API。 |
 
 #### 更正后的结论
@@ -396,7 +396,7 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 | Arcade MCP | [ArcadeAI/arcade-mcp](https://github.com/arcadeai/arcade-mcp) | MCP Server/Tool 开发框架 | 作为构建独立工具服务的参考；工具授权与 Bot Policy 仍由 Bot 控制 |
 | Langfuse | [langfuse/langfuse](https://github.com/langfuse/langfuse) | OpenTelemetry 追踪、评估数据集、实验、成本/延迟分析和自托管 | 参考观测字段和评估流程；先定义 Bot 自有事件/Trace 契约，再决定是否集成 |
 | Arize Phoenix | [Arize-ai/phoenix](https://github.com/Arize-ai/phoenix) | OpenTelemetry tracing、数据集、实验和评估 | 与 Langfuse 属同类候选，先做轻量对比，不同时引入两套观测平台 |
-| CUAWright | [microsoft/CUAWright](https://github.com/microsoft/CUAWright) | 浏览器/桌面自动化、Playwright 脚本复用、VM 任务环境和基准测试 | 作为 PRD-06.5 或未来浏览器工具参考；不得让浏览器自动化绕过统一工具策略 |
+| CUAWright | [microsoft/CUAWright](https://github.com/microsoft/CUAWright) | 浏览器/桌面自动化、Playwright 脚本复用、VM 任务环境和基准测试 | 作为 PRD-07 或未来浏览器工具参考；不得让浏览器自动化绕过统一工具策略 |
 | Prefect | [PrefectHQ/prefect](https://github.com/PrefectHQ/prefect) | Python Flow、重试、缓存、事件驱动和运行观测 | 作为工作流运维模式参考；不为 V1 引入完整调度平台 |
 | AutoGPT | [Significant-Gravitas/AutoGPT](https://github.com/Significant-Gravitas/AutoGPT) | 可视化工作流、集成目录、API/MCP 工作流入口 | 仅参考产品能力与流程编辑；平台目录采用 Polyform Shield，Classic 等目录为 MIT，必须按目录区分，不可笼统视为全仓 MIT |
 | OpenMemory / LongMemory | [Guo-astro/openmemory](https://github.com/Guo-astro/openmemory) | 本地优先、SQLite、记忆来源/时间信息、可解释检索 | 作为未来记忆层候选；先定义记忆生命周期、用户可控删除和来源溯源，不将记忆等同于 RAG |
