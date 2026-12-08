@@ -38,4 +38,5 @@ def ensure_directory(path: Path, mode: int = 0o700) -> Path:
         raise NotADirectoryError(str(path))
     if os.name != "nt":
         path.chmod(mode)
+        fsync_directory(path)
     return path
