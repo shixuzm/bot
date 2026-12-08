@@ -159,7 +159,7 @@ class ConfigRepositoryTests(unittest.TestCase):
         key_file.unlink()
         original_ciphertext = self.repo.secrets_file.read_bytes()
 
-        with self.assertRaisesRegex(ValueError, "密钥缺失"):
+        with self.assertRaisesRegex(ValueError, "本地密钥缺失"):
             self.repo.get_api_key(original.id)
         self.assertFalse(key_file.exists())
         self.assertEqual(self.repo.secrets_file.read_bytes(), original_ciphertext)
