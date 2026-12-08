@@ -164,7 +164,7 @@ PRD-02 完成后应具备：
 
 #### 迁移规则
 
-1. 当前 `settings.py` 和 `hello_agent.py` 是 PRD-01 遗留的开发兜底/自检路径；`hello_agent.py` 中直接创建的裸 OpenAI SDK Client 不是正式 Agent 模型调用路径。
+1. 当前 `settings.py` 和 `hello_agent.py` 是 PRD-01 遗留的开发兜底/自检路径；`hello_agent.py` 现在只读取旧 Settings 并报告配置状态，不创建 SDK Client，也不发送模型请求。
 2. 启动时不得自动把 `.env` 导入 Profile、覆盖已有 Profile、删除 `.env` 或将其秘密复制到其他位置。迁移必须是明确、可审查、可重复验证的用户主动操作。
 3. 未来执行显式迁移时，先校验协议、Base URL、模型 ID 和凭据，再通过 `ConfigRepository` 创建/更新 Profile 并写入凭据；不得把 API Key 写入 Profile，也不得在失败后报告迁移成功。
 4. 未配置模型时不创建默认模型；未配置 Base URL 时不得猜测用户的网关地址。若产品提供明确的官方服务预设，应由用户选择该预设后再生成对应地址。
@@ -206,7 +206,7 @@ PRD-02 完成后应具备：
 
 本切片先执行 02.3-A Spike 决策门，再执行 02.3-B Adapter。Spike 未通过前不得开始完整 HTTP/SSE Adapter，也不得并行维护两套 Agent 模型调用主路径。
 
-**02.3-A Spike：** 对照 PydanticAI 原生 OpenAI-compatible Model/Provider 与 Bot 自有契约桥接路径；至少两个独立 Mock 服务端覆盖普通请求、工具调用及续答、流式文本/工具调用、Usage、正常终态、错误、断流、超时、取消、自定义 Header、凭据脱敏、并发和资源关闭。输出唯一主路径 ADR、依赖/API 兼容结论和迁移影响。 当前 `python/src/hello_agent.py` 的裸 OpenAI SDK 客户端仅为临时自检骨架，不得作为第二条正式模型调用路径；Spike 通过后应迁移到确定的 PydanticAI 主路径或删除。
+**02.3-A Spike：** 对照 PydanticAI 原生 OpenAI-compatible Model/Provider 与 Bot 自有契约桥接路径；至少两个独立 Mock 服务端覆盖普通请求、工具调用及续答、流式文本/工具调用、Usage、正常终态、错误、断流、超时、取消、自定义 Header、凭据脱敏、并发和资源关闭。输出唯一主路径 ADR、依赖/API 兼容结论和迁移影响。 当前 `python/src/hello_agent.py` 仅为旧配置读取自检，不创建 SDK Client，不得作为模型调用路径；后续生产模型工厂落地后可删除。
 
 **02.3-B Adapter：** 首期唯一正式实现 OpenAI Chat Completions 兼容协议；支持普通请求、流式响应、自定义 Base URL、API Key、自定义 Header、模型 ID、超时和错误映射。Provider 与 Gateway 使用相同协议时复用 Adapter/传输基础设施；只有协议行为确有差异才拆分 Adapter，不因目标身份不同而复制解析逻辑。
 
@@ -505,7 +505,7 @@ Spike 必须覆盖：
 | --- | --- | --- |
 | Bot ModelClient / ProviderAdapter / AdapterRegistry | 已有接口契约和 Registry；尚无完整 HTTP Adapter/Factory，也未接入 Agent Runtime | 否；不是方案 A 的第二条调用链，后续仅在独立内部消费者确有需要时保留其端口价值 |
 | PydanticAI 原生 OpenAI-compatible Spike | 测试中通过 PydanticAI Agent + OpenAIChatModel + OpenAICompatibleProvider + AsyncOpenAI 调用本地 Mock；新增真实 ConfigRepository/Profile/加密凭据边界集成测试 | 否，仍是测试证据，不是生产 Runtime |
-| python/src/hello_agent.py | 读取旧 Settings 并初始化裸 OpenAI SDK Client；没有发送模型请求 | 否，临时配置自检，后续迁移或删除 |
+| python/src/hello_agent.py | 读取旧 Settings 并输出配置状态；不创建 SDK Client，不发送模型请求 | 否，临时配置自检，生产 Profile/Provider Runtime 落地后可删除 |
 | 方案 A | Bot 完成目标解析和安全检查后构造/持有 PydanticAI 原生 Model/Provider；请求由该执行对象发送 | 已选定；Bot 边界验收未完成 |
 | 方案 B | PydanticAI 自定义 Model 将请求转换为 Bot ModelClient；ModelClient 再调用 Bot Adapter | 未实现；仅当方案 A 无法满足已明确的协议/安全要求时才重新评估 |
 
@@ -556,7 +556,7 @@ Spike 必须覆盖：
 3. Provider Runtime 的共享 Client 租约、多个 Agent 并发使用、单个 Agent 退出不影响其他 Agent、幂等关闭和活动租约保护尚未实现/验证。
 4. HTTP Client 按事件循环隔离及跨事件循环误用拒绝策略尚未实现/验证。
 5. 自定义敏感 Header 的轮换/撤销、错误日志和运行时诊断的端到端脱敏尚需集成测试。
-6. `hello_agent.py` 仍是临时旧配置自检骨架；它只初始化裸 SDK Client、不发送模型请求，不属于正式 Agent Runtime，但在生产模型工厂落地后应迁移为配置自检或删除，避免保留容易误解的第二个客户端入口。
+6. `hello_agent.py` 已移除裸 SDK Client 创建；当前只读取旧 Settings 并输出配置状态，不属于正式 Agent Runtime，也不再构成第二个客户端入口。生产 Profile/Provider Runtime 落地后可删除该旧配置自检脚本。
 
 因此，CI #441 只能将方案 A 的 Profile/凭据/固定目标快照子集标记为通过；PRD-02.3-A 整体仍未完成，PRD-02.3-B 不启动，main 不更新。
 #### 12.9.4 决策与实施顺序
