@@ -7,13 +7,31 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 _HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
 
 
-class ProviderCredentials(BaseModel):
-    """调用 Adapter 所需的 API Key 与自定义 Header。"""
+class _FrozenHeaders(dict[str, str]):
+    """保持 dict 兼容性的只读 Header 容器。"""
 
-    model_config = ConfigDict(hide_input_in_errors=True)
+    def _immutable(self, *args: object, **kwargs: object) -> None:
+        raise TypeError("ProviderCredentials.headers 是只读的")
+
+    __setitem__ = _immutable
+    __delitem__ = _immutable
+    clear = _immutable
+    pop = _immutable
+    popitem = _immutable
+    setdefault = _immutable
+    update = _immutable
+    __ior__ = _immutable
+
+
+class ProviderCredentials(BaseModel):
+    """调用 Adapter 所需的 API Key 与自定义 Header。凭据实例创建后不可变。"""
+
+    model_config = ConfigDict(hide_input_in_errors=True, frozen=True)
 
     api_key: str = Field(default="", repr=False, exclude=True)
-    headers: dict[str, str] = Field(default_factory=dict, repr=False, exclude=True)
+    headers: dict[str, str] = Field(
+        default_factory=dict, repr=False, exclude=True, validate_default=True
+    )
 
     @field_validator("api_key")
     @classmethod
@@ -37,4 +55,4 @@ class ProviderCredentials(BaseModel):
             seen.add(normalized)
             if "\r" in header_value or "\n" in header_value:
                 raise ValueError("自定义 Header 值不能包含换行符")
-        return value
+        return _FrozenHeaders(value)
