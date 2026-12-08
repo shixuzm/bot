@@ -15,7 +15,7 @@ PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正�
 | PRD-02.1 内部契约 | 契约字段、默认值、流事件、凭据安全及依赖边界审查完成；对应 CI 全部通过 | 内部静态契约可进入验收；PydanticAI Agent/Provider/HTTP Client 的实际生命周期行为留在 02.3-A Spike 验证，不提前锁定强制 close/aclose API |
 | 本地 Profile/凭据存储 | 原子持久性、事务恢复、线程/多进程并发、失败关闭、口令加密密钥备份/恢复及崩溃可恢复密钥轮换均已实现并通过 CI | 外部 CredentialBackend 与 Profile 元数据的崩溃级跨资源恢复仍是明确限制；缓存隔离和迁移审查待完成 |
 | PRD-02.2 Adapter Registry | 已实现并通过 CI | 不可变启动期映射；重复注册拒绝、未知协议明确异常、协议字符串兼容查找、并发只读安全；真实 Adapter 接入留在 02.3-B |
-| PRD-02.3-A 集成 Spike（决策门） | 原生路径对照测试已建立；集成决策与 Bot 边界验证未完成 | 方案 A（PydanticAI 原生 Provider）与方案 B（PydanticAI Model 桥接 Bot ModelClient）是互斥候选，不是两条并行生产调用链；补齐 Bot Profile/凭据/固定路由/资源所有权验证，形成 ADR 后只实施一条主路径 |
+| PRD-02.3-A 集成 Spike（决策门） | 方案 A 已作为默认架构选定；Bot 边界集成验收未完成 | 方案 A（PydanticAI 原生 OpenAI-compatible Model/Provider）为唯一默认执行路径；方案 B 仅在 A 被测试证明无法满足明确要求时，经 ADR 批准后作为替代方案评估，不得并行保留 |
 | PRD-02.3-B OpenAI Chat Adapter | 未实现 | Spike 通过后实现内置 Provider 与可选 Gateway 的最小请求/响应、SSE、超时/取消/错误映射；同协议复用 Adapter，不重复解析实现 |
 | PRD-02.4 Router/Factory/ResolvedModel | 未实现 | 模型获取阶段解析一次 Route/Profile，产生固定目标 ResolvedModel；后续普通/工具续答/流式调用复用；配置变更需显式重新获取 |
 | PRD-02.5/02.6 Catalog 与 Capability | 未实现 | 可选目录、手动模型、UNKNOWN 状态、来源优先级、缓存与用户覆盖 |
@@ -498,17 +498,17 @@ Spike 必须覆盖：
 - PydanticAI 的 Deferred Tools/ApprovalRequired 可用于工具级暂停，但 TaskPackage 级审批、审批持久化、授权校验和审计仍由 Bot 控制。
 #### 12.9.1 两种方案的真实含义与当前代码状态（审查修正，2026-12-08）
 
-方案 A 与方案 B 是同一个 Agent Runtime 的两种互斥模型执行接入方式，不是两个模型并行调用，也不是一次用户请求要调用两次模型。
+方案 A 已按 12.10 的架构决策选为默认模型执行接入方式；方案 B 仅是方案 A 无法满足明确约束时的受控替代选项。二者不是两个模型并行调用，也不是一次用户请求要调用两次模型。
 
 | 代码/方案 | 当前事实 | 是否为生产模型调用路径 |
 | --- | --- | --- |
-| Bot ModelClient / ProviderAdapter / AdapterRegistry | 已有接口契约和 Registry；尚无完整 HTTP Adapter/Factory，也未接入 Agent Runtime | 否，当前只是接口与注册基础 |
+| Bot ModelClient / ProviderAdapter / AdapterRegistry | 已有接口契约和 Registry；尚无完整 HTTP Adapter/Factory，也未接入 Agent Runtime | 否；不是方案 A 的第二条调用链，后续仅在独立内部消费者确有需要时保留其端口价值 |
 | PydanticAI 原生 OpenAI-compatible Spike | 测试中通过 PydanticAI Agent + OpenAIChatModel + OpenAICompatibleProvider + AsyncOpenAI 调用本地 Mock 服务 | 否，仅为方案 A 的对照基准 |
 | python/src/hello_agent.py | 读取旧 Settings 并初始化裸 OpenAI SDK Client；没有发送模型请求 | 否，临时配置自检，后续迁移或删除 |
-| 方案 A | Bot 完成目标解析和安全检查后构造/持有 PydanticAI 原生 Model/Provider；请求由该执行对象发送 | 候选，尚未通过 Bot 边界验收 |
-| 方案 B | PydanticAI 自定义 Model 将请求转换为 Bot ModelClient；ModelClient 再调用 Bot Adapter | 候选，尚未实现 |
+| 方案 A | Bot 完成目标解析和安全检查后构造/持有 PydanticAI 原生 Model/Provider；请求由该执行对象发送 | 已选定；Bot 边界验收未完成 |
+| 方案 B | PydanticAI 自定义 Model 将请求转换为 Bot ModelClient；ModelClient 再调用 Bot Adapter | 未实现；仅当方案 A 无法满足已明确的协议/安全要求时才重新评估 |
 
-因此，当前仓库没有证据表明存在两个已经投入生产的模型调用链。先前把“两个候选方案”描述成“两个独立运行时调用路径”是不准确的；应以本节为准。
+因此，当前仓库没有证据表明存在两个已经投入生产的模型调用链。先前把“两个候选方案”描述成“两个独立运行时调用路径”是不准确的。架构方向已选 A，但 A 的 Bot 边界集成仍未完成；不得把架构选型等同于实现验收通过。
 
 #### 12.9.2 必须消除的接口职责冲突
 
@@ -540,10 +540,10 @@ Spike 必须覆盖：
 
 1. 先补齐两种方案的 Bot 边界测试与资源所有权测试，不实现完整 HTTP Adapter。
 2. 按 12.11 的固定路由规则验证模型获取时解析一次、后续请求复用结果。
-3. 若方案 A 满足凭据隔离、固定路由、共享资源所有权、工具调用、流式和取消要求，优先选择 A，避免重复实现模型协议层。
-4. 只有 A 无法满足明确的 Bot 边界要求时才选择 B；选择 B 时先提交契约扩展与迁移测试，再实现自定义 Model 桥接。
-5. 形成 ADR，记录被选方案、被否决方案、验证证据、依赖/API 版本和退出/迁移策略；然后只实现被选方案。
-6. 在 ADR 和 Spike 验收前，PRD-02.3-A 保持未完成，PRD-02.3-B 不启动，main 不更新。
+3. 按方案 A 完成凭据隔离、固定路由、共享资源所有权、工具调用、流式、Usage、错误和取消验证；若全部通过，确认 A 的唯一主路径实施，不重复实现模型协议层。
+4. 只有测试证明 A 无法满足一项明确且不可规避的 Bot 协议/安全要求时，才允许重新评估 B；届时先记录失败证据、契约扩展、迁移影响和新的 ADR，B 不得作为并行回退链。
+5. ADR 记录已选方案 A、验证证据、依赖/API 版本、资源所有权和退出/迁移策略；如果后续触发 B，必须以新 ADR 取代而非并存。
+6. Bot 边界 Spike 验收前，PRD-02.3-A 保持未完成，PRD-02.3-B 不启动，main 不更新。
 
 
 ### 12.10 混合模型转接路由实施与验收
