@@ -159,7 +159,7 @@ cd python && python -m unittest discover -s tests -t . -v
 - Agent 起步框架：pydantic-ai；其他框架按实际需求评估。
 - MCP：作为外部工具挂载通道。
 - PRD-00、PRD-01：已完成。
-- PRD-02：基础内部契约代码已落地并通过 CI 边界自检；当前优先完成 PRD-02.1 验收；随后按顺序完成 PRD-02.2 Adapter Registry，再执行 PRD-02.3-A PydanticAI/固定路由 Spike。HTTP Adapter、Registry、Factory、模型目录和能力解析尚未实现。本地加密凭据存储仍待专项安全/恢复/一致性验收。
+- PRD-02：基础内部契约代码已落地并通过 CI 边界自检；当前优先完成 PRD-02.1 完整验收；本地凭据安全专项的近期实现与 CI 检查已通过，但 PRD-02 整体仍未验收，跨资源恢复边界、缓存隔离和迁移审查仍待完成。随后依序推进 PRD-02.2 Adapter Registry、PRD-02.3-A PydanticAI/固定路由 Spike，再实施 HTTP Adapter、Factory、模型目录和能力解析。PRD-09 与 PRD-10 已完成架构计划，均尚无运行时代码。
 
 ## 开发规则
 
