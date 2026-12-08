@@ -87,7 +87,7 @@ User / UI / Agent / Worker / Evolution Engine
 - Search Index：V1 采用 SQLite FTS5（运行环境支持时）进行全文检索；向量索引作为可选后端。
 - Hybrid Retriever：结合关键词、全文、可选语义向量、元数据过滤和重排序。
 - Evidence/Citation Builder：把结果映射回来源、版本、页码/标题/段落/URL，供 Agent 在回答中引用。
-- Access Policy：在查询前和结果返回前核验用户、工作区、项目、集合及来源权限。
+- Access Policy：调用 PRD-00 第 12.14 节的统一 Principal/Policy 接口，在查询前和结果返回前核验主体、工作区、项目、集合及来源权限；集合/来源 ACL 只能进一步收紧，不得覆盖核心授权决策。
 
 ## 4. 知识数据模型
 
@@ -165,7 +165,7 @@ V1 使用可解释、可降级的检索链路：
 
 ### 6.3 查询接口
 
-查询请求应支持 query、collection_ids、project_id、source_types、tags、time_range、top_k、retrieval_mode 和 caller_context。所有过滤字段均由服务端执行权限校验；调用方传入的 owner/project 标识不能作为授权凭证。
+查询请求应支持 query、collection_ids、project_id、source_types、tags、time_range、top_k、retrieval_mode 和 caller_context。所有过滤字段均由服务端基于可信 Principal 执行权限校验；调用方传入的 owner/project 标识不能作为授权凭证。知识库只保存自身知识域的权威数据；Task、Artifact、Result 和 Evolution 事实通过稳定引用接入，不复制并重新定义其业务状态。
 
 返回项至少包含 chunk_id、document_id、document_version_id、snippet、source_ref、location_ref、score_breakdown、citation_id 和 freshness/status。
 
