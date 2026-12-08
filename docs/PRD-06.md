@@ -41,8 +41,8 @@ Immutable Result Snapshot + Report
 
 | 实体 | 关键语义 |
 | --- | --- |
-| ResultSubmission | Worker 对某一 Run/Attempt 提交的不可变结果 |
-| ArtifactRef | Artifact ID、类型、大小、内容摘要、存储位置引用、创建者和关联任务版本 |
+| ResultSubmission | Worker/remote_node 对某一 Run/Attempt 提交的不可变结果；记录 submitter_principal_id、policy_decision_id、幂等键和内容摘要 |
+| ArtifactRef | Artifact ID、类型、大小、内容摘要、存储位置引用、creator_principal_id、关联任务版本/Run/Attempt 和访问策略 |
 | EvidenceRecord | 证据类型、来源、采集时间、校验方式、摘要和关联验收项 |
 | AcceptanceCriterion | 可机器判定或需人工判定的任务验收条件 |
 | CriterionEvaluation | satisfied/not_satisfied/inconclusive、证据引用、评估器版本和理由 |
