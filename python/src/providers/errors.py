@@ -9,6 +9,10 @@ class ProviderNotFoundError(ProviderError):
     """请求的 Provider Profile 不存在。"""
 
 
+class RouteNotFoundError(ProviderError):
+    """请求的模型 Route 不存在。"""
+
+
 class UnsupportedProtocolError(ProviderError):
     """Adapter 不支持所选协议。"""
 
