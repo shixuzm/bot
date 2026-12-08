@@ -6,16 +6,25 @@ not a production model execution path. Tests use local HTTP mocks only.
 
 import asyncio
 import json
+import sys
+import tempfile
 import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import httpx2 as httpx
 from openai import AsyncOpenAI
 from pydantic_ai import Agent
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai_compatible import OpenAICompatibleProvider
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from bot.domain.models import ModelMeta, ProviderProfile, ProviderProtocol
+from bot.storage.config_repo import ConfigRepository
+from providers.credentials import ProviderCredentials
 
 
 class _TrackingAsyncByteStream(httpx.AsyncByteStream):
@@ -334,6 +343,39 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
         model = OpenAIChatModel("mock-model", provider=provider)
         return Agent(model)
 
+    def make_agent_from_profile(
+        self,
+        profile: ProviderProfile,
+        repository: ConfigRepository,
+    ) -> tuple[Agent, ProviderCredentials]:
+        """Build candidate A only from Bot-owned Profile and credential boundaries."""
+        initial_credentials = repository.get_credentials(profile.id)
+
+        async def resolve_api_key() -> str:
+            # OpenAI SDK 3.65.0 supports an async API-key provider, called per request.
+            # This keeps secret rotation live without changing the fixed model target.
+            current_credentials = repository.get_credentials(profile.id)
+            if not current_credentials.api_key:
+                raise RuntimeError("Provider 凭据缺失")
+            return current_credentials.api_key
+
+        if not profile.default_model_id:
+            raise ValueError("Profile 未配置 default_model_id")
+        client = AsyncOpenAI(
+            base_url=profile.base_url,
+            api_key=resolve_api_key,
+            default_headers=dict(initial_credentials.headers),
+            timeout=5,
+            max_retries=0,
+        )
+        self.clients.append(client)
+        provider = OpenAICompatibleProvider(
+            profile.name,
+            openai_client=client,
+        )
+        model = OpenAIChatModel(profile.default_model_id, provider=provider)
+        return Agent(model), initial_credentials
+
     def make_server(self, response_text: str) -> MockChatServer:
         server = MockChatServer(response_text)
         self.servers.append(server)
@@ -368,6 +410,97 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
             server_b.request_headers[0]["x-bot-profile"],
             "profile-b",
         )
+
+    async def test_bot_profile_credentials_are_injected_and_route_is_fixed(self) -> None:
+        server_a = self.make_server("response-from-profile-a")
+        server_b = self.make_server("response-from-profile-b")
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            repository = ConfigRepository(
+                config_path=Path(temporary_directory) / "config",
+                cache_path=Path(temporary_directory) / "cache",
+            )
+            profile = ProviderProfile(
+                name="profile-a",
+                protocol=ProviderProtocol.OPENAI_CHAT,
+                base_url=server_a.base_url,
+                models=[ModelMeta(model_id="mock-model")],
+                default_model_id="mock-model",
+            )
+            repository.save_profile(
+                profile,
+                credentials=ProviderCredentials(
+                    api_key="sk-profile-initial",
+                    headers={"X-Bot-Profile": "profile-a"},
+                ),
+            )
+            resolved_profile = repository.get_profile(profile.id)
+            self.assertIsNotNone(resolved_profile)
+            agent_a, resolved_credentials = self.make_agent_from_profile(
+                resolved_profile,
+                repository,
+            )
+
+            self.assertNotIn("sk-profile-initial", repr(resolved_credentials))
+            self.assertNotIn(
+                "sk-profile-initial",
+                json.dumps(resolved_credentials.model_dump(mode="json")),
+            )
+
+            async with agent_a:
+                first = await agent_a.run("profile-first-request")
+
+            # Credential rotation is visible to the same client through the SDK's
+            # per-request async API-key callback; the endpoint remains unchanged.
+            repository.save_profile(
+                resolved_profile,
+                credentials=ProviderCredentials(
+                    api_key="sk-profile-rotated",
+                    headers={"X-Bot-Profile": "profile-a"},
+                ),
+            )
+            second = await agent_a.run("profile-after-credential-rotation")
+
+            # Updating the stored Profile must not mutate an already-resolved Model.
+            resolved_profile.base_url = server_b.base_url
+            repository.save_profile(resolved_profile)
+            third = await agent_a.run("profile-after-route-change")
+
+            # Only an explicit re-resolution constructs a Model for the new target.
+            updated_profile = repository.get_profile(profile.id)
+            agent_b, _ = self.make_agent_from_profile(updated_profile, repository)
+            fourth = await agent_b.run("profile-after-explicit-reresolve")
+
+            self.assertEqual(first.output, "response-from-profile-a")
+            self.assertEqual(second.output, "response-from-profile-a")
+            self.assertEqual(third.output, "response-from-profile-a")
+            self.assertEqual(fourth.output, "response-from-profile-b")
+            self.assertEqual(server_a.request_count, 3)
+            self.assertEqual(server_b.request_count, 1)
+            self.assertEqual(
+                [item["authorization"] for item in server_a.request_headers],
+                [
+                    "Bearer sk-profile-initial",
+                    "Bearer sk-profile-rotated",
+                    "Bearer sk-profile-rotated",
+                ],
+            )
+            self.assertEqual(
+                server_b.request_headers[0]["authorization"],
+                "Bearer sk-profile-rotated",
+            )
+
+            # Revocation fails closed before any request reaches the old target.
+            repository.save_profile(
+                updated_profile,
+                credentials=ProviderCredentials(
+                    api_key="",
+                    headers={"X-Bot-Profile": "profile-a"},
+                ),
+            )
+            with self.assertRaisesRegex(RuntimeError, "Provider 凭据缺失"):
+                await agent_b.run("profile-after-credential-revocation")
+            self.assertEqual(server_b.request_count, 1)
 
     async def test_native_agent_executes_tool_calls_and_preserves_usage(self) -> None:
         server = self.make_server("unused")
