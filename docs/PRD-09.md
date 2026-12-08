@@ -75,7 +75,7 @@ Agent Runtime / Worker / Tools
 - Proposal Builder：可调用模型生成候选方案，但输出必须符合结构化 Schema；模型输出一律是不可信输入。
 - Experiment Runner：只在受限测试数据、Mock 或隔离环境运行候选策略；不继承生产任务的未授权工具和凭据。
 - Evidence Evaluator：使用预先定义的验收条件、基线和量化指标决定候选是否达到门槛。
-- Policy/Approval：独立于模型判断；执行端重新核验策略权限、审批版本和内容摘要。
+- Policy/Approval：使用 PRD-00 第 12.14 节的统一 Principal/PolicyDecision 契约；独立于模型判断，执行端重新核验策略权限、审批版本和内容摘要。Evolution Engine 不拥有独立的权限真相源，也不能自行签发生产权限。
 - Strategy Registry：管理策略版本、状态、适用范围、来源、评估结果和回滚点。
 
 Storage 提供 Repository/事务能力；Domain 定义不依赖基础设施的契约；Evolution 不得让 Storage 反向依赖 Agent。所有模块通过版本化接口协作。
@@ -154,7 +154,7 @@ E2 仅限白名单内、范围受限、可恢复的策略参数；不能修改�
 4. 经验库按本地用户/工作区隔离；删除任务或会话时按保留策略清理关联经验，明确依法/安全审计保留的最小元数据。
 5. 防止奖励操纵：评估集、指标和阈值在实验前冻结；保留负面结果、失败案例和回滚记录；禁止候选策略修改自己的评分规则。
 6. 实验 Runner 默认无生产凭据、无任意网络访问、无生产写权限；执行代码类候选必须等待 PRD-04.5 及后续安全隔离能力完成独立评估。
-7. Policy、Approval、Sandbox/Executor 相互独立；通过其中一项不代表其他项自动通过。
+7. Policy、Approval、Sandbox/Executor 相互独立；通过其中一项不代表其他项自动通过。所有授权均调用统一 Policy；实验主体使用独立 Principal 和受限 Capability Grant，不能继承生产主体权限。
 8. 用户可关闭自动采集、暂停进化、删除经验、回滚策略并查看每次变更来源。
 
 ## 8. 持久化与兼容性
