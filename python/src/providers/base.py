@@ -1,4 +1,4 @@
-"""Adapter 与模型客户端契约；Registry、Factory 和具体 Adapter 在后续切片实现。"""
+"""Adapter 与模型客户端契约；Registry 独立解析 Adapter，Factory 和具体 Adapter 后续实现。"""
 from collections.abc import AsyncIterator
 from typing import Protocol
 
