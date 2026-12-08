@@ -30,11 +30,13 @@ class _ManagedStreamContext:
         self._entered = False
 
     async def __aenter__(self) -> Any:
+        if self._entered:
+            raise RuntimeError("同一个 Agent Stream Context 不能重复进入")
         await self._session._begin_operation()
         try:
             result = await self._stream_context.__aenter__()
         except BaseException:
-            await self._session._end_operation()
+            await asyncio.shield(self._session._end_operation())
             raise
         self._entered = True
         return result
@@ -46,7 +48,7 @@ class _ManagedStreamContext:
             return await self._stream_context.__aexit__(exc_type, exc, traceback)
         finally:
             self._entered = False
-            await self._session._end_operation()
+            await asyncio.shield(self._session._end_operation())
 
 
 class AgentSession:
@@ -98,7 +100,7 @@ class AgentSession:
         try:
             return await self._agent.run(user_prompt, **kwargs)
         finally:
-            await self._end_operation()
+            await asyncio.shield(self._end_operation())
 
     def run_stream(self, user_prompt: Any, **kwargs: Any) -> _ManagedStreamContext:
         """Stream one turn; the session lease remains active until stream exit."""
