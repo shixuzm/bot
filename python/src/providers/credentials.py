@@ -1,4 +1,4 @@
-"""Provider 运行时凭据；与 Profile 元数据分离，普通序列化不输出秘密。"""
+""""Provider 运行时凭据；与 Profile 元数据分离，普通序列化不输出秘密。"""
 import re
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -15,6 +15,15 @@ class ProviderCredentials(BaseModel):
     api_key: str = Field(default="", repr=False, exclude=True)
     headers: dict[str, str] = Field(default_factory=dict, repr=False, exclude=True)
 
+    @field_validator("api_key")
+    @classmethod
+    def validate_api_key(cls, value: str) -> str:
+        # API Key 可能被 Adapter 放入 HTTP 认证 Header；拒绝控制字符，
+        # 防止 CR/LF 等字符形成 Header 注入，同时保留厂商密钥原始格式。
+        if any(ord(character) < 0x20 or ord(character) == 0x7F for character in value):
+            raise ValueError("API Key 不能包含控制字符")
+        return value
+
     @field_validator("headers")
     @classmethod
     def validate_headers(cls, value: dict[str, str]) -> dict[str, str]:
@@ -26,6 +35,6 @@ class ProviderCredentials(BaseModel):
             if normalized in seen:
                 raise ValueError("自定义 Header 名称不能仅大小写不同")
             seen.add(normalized)
-            if "\r" in header_value or "\n" in header_value:
+            if "\\r" in header_value or "\\n" in header_value:
                 raise ValueError("自定义 Header 值不能包含换行符")
         return value
