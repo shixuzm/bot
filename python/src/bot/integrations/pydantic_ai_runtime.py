@@ -17,6 +17,7 @@ from providers.errors import (
     MissingCredentialError,
     ProviderRuntimeClosedError,
     ProviderRuntimeLoopError,
+    StaleResolvedModelError,
     UnsupportedProtocolError,
 )
 from providers.routing import ResolvedModel
@@ -27,6 +28,9 @@ class CredentialReader(Protocol):
     """Read-only credential boundary used by the runtime."""
 
     def get_credentials(self, profile_id: str) -> ProviderCredentials: ...
+    def get_credentials_snapshot(
+        self, profile_id: str
+    ) -> tuple[ProviderCredentials, str | None]: ...
 
 
 @dataclass(slots=True)
@@ -154,10 +158,14 @@ class ProviderRuntime:
             entry = self._entries.get(pool_key)
 
             if entry is None:
-                credentials = await asyncio.to_thread(
-                    self._credential_reader.get_credentials,
+                credentials, profile_version = await asyncio.to_thread(
+                    self._credential_reader.get_credentials_snapshot,
                     resolved.profile_id,
                 )
+                if profile_version != resolved.profile_version:
+                    raise StaleResolvedModelError(
+                        "Provider Profile 在模型解析后发生变化；请重新解析 Route"
+                    )
                 if not credentials.api_key:
                     raise MissingCredentialError("Provider API Key 缺失或已撤销")
 
