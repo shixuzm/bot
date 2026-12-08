@@ -9,7 +9,7 @@ from providers.credentials import ProviderCredentials
 
 
 class ModelClient(Protocol):
-    """Agent 内核直接依赖的统一模型客户端。"""
+    """Bot 内部模型调用端口；Agent Runtime 的接入方式由 PRD-02.3-A 决策门确定。"""
 
     async def chat(self, request: ModelRequest) -> ModelResponse: ...
 
