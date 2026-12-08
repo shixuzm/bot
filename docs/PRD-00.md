@@ -76,6 +76,10 @@ V1 不包含：
 | ProviderProfile | 一个服务入口配置；可关联多个模型，并可选默认模型 |
 | ModelMeta | 模型 ID、展示名、上下文/输出限制、能力状态、来源和更新时间 |
 | QuotaStatus | 额度/余额状态、金额、货币、查询时间和错误状态 |
+| Principal | 内核签发的主体身份，区分 local_user/system_service/agent/worker/remote_node；保存签发者、状态与作用范围 |
+| PolicyDecision | 对主体、动作、资源和上下文的版本化 allow/deny 决策及审计依据 |
+| CapabilityGrant | 受限、短时效、可撤销的能力委托，不可扩大委托方权限 |
+| Artifact / EvidenceRecord | 经验证提交的内容对象与证据记录；权威生命周期由 PRD-06 管理 |
 | TaskPackage | 用户任务、Agent 草案、执行步骤、产物引用、审查与分派状态 |
 | TaskPackageVersion | TaskPackage 的不可变版本快照、版本号和内容摘要 |
 | ReviewDecision | 绑定具体 TaskPackageVersion 的批准/驳回结论、备注、审查者和审查时间 |
