@@ -53,6 +53,6 @@ class ProviderCredentials(BaseModel):
             if normalized in seen:
                 raise ValueError("自定义 Header 名称不能仅大小写不同")
             seen.add(normalized)
-            if "\r" in header_value or "\n" in header_value:
-                raise ValueError("自定义 Header 值不能包含换行符")
+            if any(ord(character) < 0x20 or ord(character) == 0x7F for character in header_value):
+                raise ValueError("自定义 Header 值不能包含控制字符")
         return _FrozenHeaders(value)
