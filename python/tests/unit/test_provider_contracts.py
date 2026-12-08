@@ -13,6 +13,7 @@ from providers.contracts import (
     ChatMessage,
     ChatRole,
     ModelRequest,
+    ModelResponse,
     ModelStreamEvent,
     StreamEventType,
     StreamEventValidator,
@@ -81,6 +82,42 @@ class ModelRequestTests(unittest.TestCase):
         })
         self.assertEqual(request.temperature, 0)
         self.assertEqual(request.max_tokens, 8)
+
+
+class ModelResponseTests(unittest.TestCase):
+    def test_model_id_matches_request_normalization_rules(self) -> None:
+        response = ModelResponse(model_id="  provider-model-alias  ", content="ok")
+        self.assertEqual(response.model_id, "provider-model-alias")
+
+    def test_model_id_must_not_be_empty(self) -> None:
+        for model_id in ("", "   "):
+            with self.subTest(model_id=model_id), self.assertRaises(ValidationError):
+                ModelResponse(model_id=model_id, content="ok")
+
+
+class UsageInfoTests(unittest.TestCase):
+    def test_explicit_complete_usage_must_be_consistent(self) -> None:
+        usage = UsageInfo(prompt_tokens=10, completion_tokens=5, total_tokens=15)
+        self.assertEqual(usage.total_tokens, 15)
+
+        with self.assertRaises(ValidationError):
+            UsageInfo(prompt_tokens=10, completion_tokens=5, total_tokens=14)
+
+    def test_missing_usage_fields_are_not_inferred(self) -> None:
+        prompt_only = UsageInfo(prompt_tokens=10)
+        completion_only = UsageInfo(completion_tokens=5)
+        total_only = UsageInfo(total_tokens=15)
+
+        self.assertEqual(prompt_only.model_dump(), {
+            "prompt_tokens": 10, "completion_tokens": 0, "total_tokens": 0,
+        })
+        self.assertEqual(completion_only.total_tokens, 0)
+        self.assertEqual(total_only.prompt_tokens, 0)
+        self.assertEqual(total_only.completion_tokens, 0)
+
+    def test_explicit_zero_usage_is_valid(self) -> None:
+        usage = UsageInfo(prompt_tokens=0, completion_tokens=0, total_tokens=0)
+        self.assertEqual(usage.total_tokens, 0)
 
 
 class CredentialContractTests(unittest.TestCase):
