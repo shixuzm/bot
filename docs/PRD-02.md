@@ -842,3 +842,21 @@ Provider Runtime、ResolvedModel 与共享 HTTP Client 可以服务多个并发�
 - [ ] 明确配置的组级自动取消只影响组内目标请求，不影响组外请求。
 - [ ] Runtime 只有在不再有活动请求/租约且由所有者执行关闭时，才关闭共享 Client。
 - [ ] 调用方取消始终以 `asyncio.CancelledError` 传播；意外断流才映射为 `StreamInterruptedError`。
+
+### 12.21 Agent Runtime Adapter 与模型 Provider Adapter 的边界（2026-12-08）
+
+T3 Code 的 ACP Provider 接入展示了外部 Agent Runtime 的适配方式。该类协议与本文件的模型 Provider 协议不是同一层，必须保持分离。
+
+- **Model Provider Adapter：** 发送 Bot 的 ModelRequest，归一化模型响应/流事件、Usage 和错误；只负责模型服务 API。
+- **Agent Runtime Adapter：** 启动/连接外部 Agent Runtime，管理其会话、工具/命令、进程生命周期、能力和权限请求；不能伪装成普通模型 HTTP Provider。
+- **V1 不新增 ACP 依赖。** 先完成 Bot 自有 Agent 主路径和现有 Provider Adapter。ACP 仅作为未来接入 Claude Code/Codex 等外部 Agent 的候选标准，需独立 ADR。
+- 若未来实现 ACP Adapter，应支持明确的协议版本协商和兼容矩阵；对 Registry/第三方 Agent 的来源、版本、许可证、摘要和安装目录进行验证；本地命令参数必须按参数数组传递，禁止 shell 字符串拼接和隐式展开。
+- Agent 进程权限由 Bot 的 Principal/Policy/Approval 控制。Agent 自己的“批准模式”不能替代 Bot 的执行端授权；不得把 Agent 进程内的凭据库与 Bot CredentialBackend 混为一谈。
+- Agent 连接断开、登录变更或进程退出时，必须定义会话历史保留、活动任务状态、资源租约和恢复行为；不能默认取消其他并发任务。
+
+验收要求（仅未来 ACP 专项适用）：
+- [ ] ACP v1/v2 或后续版本协商有可测试的兼容矩阵。
+- [ ] 参数数组、路径白名单、环境变量、进程权限和超时策略通过测试。
+- [ ] 未登记/不可信 Agent 不能读取 Bot 主凭据或越权访问工作区。
+- [ ] Agent 能力声明不等于权限授予；每次敏感动作由 Bot Policy/Approval 复核。
+- [ ] 与 Model Provider Adapter、TaskPackage、Worker 和 Application API 的契约边界清晰。
