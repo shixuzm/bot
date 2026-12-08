@@ -396,7 +396,7 @@ Bot 增加核心级 **Knowledge Engine（知识库引擎）**，与 Evolution En
 | 领域对象/事实 | 唯一权威归属 | 其他模块允许的行为 |
 | --- | --- | --- |
 | TaskPackage、TaskPackageVersion、ReviewDecision、Approval、Task 生命周期 | PRD-03 Task Domain | PRD-04/05/06/08/09/10 通过公开 API 读取或提交受控命令；不得复制一套任务状态机 |
-| Worker Assignment、Step、工具执行、RunAttempt 执行回执 | PRD-04 Execution Domain；任务级状态变更回写 PRD-03 | PRD-05 只引用执行身份/状态；PRD-06 消费不可变执行结果；PRD-08 作为远程执行 Adapter 回传 |
+| WorkerAssignment、Step、工具调用及执行回执 | PRD-04 Execution Domain | PRD-03 拥有 TaskRun/RunAttempt 身份与编排生命周期；PRD-04 只拥有执行步骤、工具调用和执行回执事实，并通过 PRD-03 事件/状态接口回写；PRD-05/06/08 按引用消费 |
 | TaskEvent 与任务状态迁移 | PRD-03 事件/状态事务边界 | 其他域通过命令/事件接口追加事实，不得直接改写 Task 表或伪造事件 |
 | AgentMessage、Channel、Delivery、Receipt、Claim | PRD-05 Collaboration Domain | 消息可引用任务/执行/Artifact ID；不得成为任务状态、审批或结果验收的事实源 |
 | Artifact 内容、元数据、Evidence、ResultSubmission、AggregationSnapshot、FinalReport | PRD-06 Artifact & Result Domain | PRD-04/08 通过受控暂存/提交接口上传；PRD-05/07/09/10 只按权限引用，不维护第二份权威内容 |
