@@ -107,7 +107,7 @@ class CredentialContractTests(unittest.TestCase):
         secret = "sk-test-validation-secret"
         with self.assertRaises(ValidationError) as raised:
             ProviderCredentials(
-                headers={"Authorization": f"Bearer {secret}\\r\\nInjected: yes"}
+                headers={"Authorization": f"Bearer {secret}\r\nInjected: yes"}
             )
 
         rendered = str(raised.exception)
