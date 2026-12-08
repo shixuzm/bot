@@ -8,6 +8,7 @@
 - [PRD-00 产品基础与架构边界](docs/PRD-00.md)
 - [PRD-01 Python 骨架交付记录](docs/PRD-01.md)
 - [PRD-02 Provider 接入与本地凭据存储](docs/PRD-02.md)
+- [ADR-001：PydanticAI 原生 Provider 主路径](docs/ADR-001-pydanticai-native-provider.md)
 - [PRD-03 任务与人工审查](docs/PRD-03.md)
 - [PRD-04 Worker 执行](docs/PRD-04.md)
 - [PRD-04.5 Worker 进程隔离](docs/PRD-04.5.md)
