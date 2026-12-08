@@ -34,7 +34,7 @@ Agent / Worker
 
 不得依赖桌面 UI、Provider SDK、Agent 框架私有类型或 PRD-08 网络实现。
 
-身份类型至少为 user、orchestrator、worker、system。身份由内核登记/签发，不接受正文自报身份。Worker 身份绑定 WorkerAssignment、Run/Attempt 和生命周期；失效 Worker 不得继续操作。
+身份统一使用 [PRD-00 第 12.14 节](PRD-00.md) 的 Principal：`local_user`、`system_service`、`agent`、`worker`，远程节点身份由 PRD-08 扩展为 `remote_node`。Message Envelope 的 sender_id 必须引用内核签发的 principal_id；sender_kind 只能是服务端派生展示字段，不能作为认证凭据。Agent 身份绑定运行实例/会话，Worker 身份绑定 WorkerAssignment、Run/Attempt 和生命周期；失效或撤销的 Principal 不得继续操作。
 
 V1 频道：任务频道（绑定 TaskPackage 版本和 TaskRun）、定向收件箱、只允许内核写入的系统事件流。成员资格由内核按任务分派与授权计算。
 
@@ -65,7 +65,7 @@ V1 类型限定为 task_update、work_request、work_claim、work_result、statu
 
 V1 SQLite 至少保存 Conversation/Channel、授权成员快照或可重建关系、Message、Delivery/Receipt、WorkItem Claim 和任务事件关联。
 
-任务状态事实以 PRD-03 状态机/事件为准；消息仅是沟通记录。若一个业务动作同时写消息与任务事件，必须采用事务或 Outbox/恢复策略，不能出现“消息显示成功但任务状态未提交”。
+任务状态事实以 PRD-03 状态机/事件为准；消息仅是沟通记录。若一个业务动作同时写消息与任务事件，优先在同一事务提交；跨存储时必须采用 Outbox/Inbox 或可恢复 Saga，定义中间状态、幂等键和补偿/人工核验。不能出现“消息显示成功但任务状态未提交”。跨域投递按至少一次处理，不承诺 exactly-once。
 
 投递状态至少包含 pending、delivered、acknowledged、processed、failed、expired。投递失败不等于业务动作失败。频道内 sequence 由存储层分配；不承诺跨频道全局顺序。相同 message_id 重复提交返回既有结果；同一幂等键对应不同 payload 摘要时拒绝。乱序按 sequence/causation_id 处理，不用时间戳猜测因果。
 
