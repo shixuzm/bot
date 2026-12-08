@@ -37,6 +37,16 @@ class ConfigRepository:
             from .credential_backend import EncryptedFileCredentialBackend
             credential_backend = EncryptedFileCredentialBackend(self.secrets_file, self.secure_store)
         self.credential_backend = credential_backend
+        from .credential_backend import EncryptedFileCredentialBackend
+        if (
+            isinstance(self.credential_backend, EncryptedFileCredentialBackend)
+            and self.credential_backend.path.resolve() == self.secrets_file.resolve()
+            and self.credential_backend.secure_store.key_file.resolve()
+            != self.secure_store.key_file.resolve()
+        ):
+            raise ValueError(
+                "凭据后端与仓库共用 secrets 文件时必须使用同一加密密钥文件"
+            )
 
     def list_profiles(self):
         with self._locked():
