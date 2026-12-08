@@ -150,6 +150,29 @@ class ConfigRepositoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.repo.get_api_key(item.id)
 
+    def test_missing_encryption_key_never_creates_replacement_or_overwrites_ciphertext(self):
+        original = profile("original")
+        self.repo.save_profile(
+            original, credentials=ProviderCredentials(api_key="preserve-this-secret")
+        )
+        key_file = self.repo.secure_store.key_file
+        key_file.unlink()
+        original_ciphertext = self.repo.secrets_file.read_bytes()
+
+        with self.assertRaisesRegex(ValueError, "密钥缺失"):
+            self.repo.get_api_key(original.id)
+        self.assertFalse(key_file.exists())
+        self.assertEqual(self.repo.secrets_file.read_bytes(), original_ciphertext)
+
+        with self.assertRaisesRegex(ValueError, "已有凭据密文"):
+            self.repo.save_profile(
+                profile("new-profile"),
+                credentials=ProviderCredentials(api_key="new-secret"),
+            )
+        self.assertFalse(key_file.exists())
+        self.assertEqual(self.repo.secrets_file.read_bytes(), original_ciphertext)
+        self.assertIsNone(self.repo.get_profile("missing-profile"))
+
     def test_external_backend_partial_write_rolls_back_new_credentials(self):
         class FailingBackend:
             def __init__(self):
