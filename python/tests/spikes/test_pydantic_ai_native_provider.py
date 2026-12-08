@@ -61,6 +61,15 @@ class MockChatServer:
                         {"error": {"message": "mock upstream unavailable"}},
                         status=503,
                     )
+                elif "timeout-demo" in prompt:
+                    time.sleep(0.25)
+                    owner._send_json(
+                        self,
+                        owner._completion(
+                            message={"role": "assistant", "content": owner.response_text},
+                            finish_reason="stop",
+                        ),
+                    )
                 elif "tool-demo" in prompt and not any(
                     message.get("role") == "tool"
                     for message in payload.get("messages", [])
@@ -231,6 +240,10 @@ class MockChatServer:
         try:
             handler.wfile.write(encoded[0])
             handler.wfile.flush()
+            if "disconnect-demo" in prompt:
+                # Deliberately close before the declared Content-Length and [DONE].
+                handler.close_connection = True
+                return
             if "cancel-demo" in prompt:
                 time.sleep(1.2)
             for item in encoded[1:]:
@@ -262,12 +275,13 @@ class PydanticAINativeProviderSpikeTests(unittest.IsolatedAsyncioTestCase):
         server: MockChatServer,
         profile_name: str,
         api_key: str,
+        timeout: float = 5,
     ) -> Agent:
         client = AsyncOpenAI(
             base_url=server.base_url,
             api_key=api_key,
             default_headers={"X-Bot-Profile": profile_name},
-            timeout=5,
+            timeout=timeout,
             max_retries=0,
         )
         self.clients.append(client)
@@ -382,8 +396,34 @@ class PydanticAINativeProviderSpikeTests(unittest.IsolatedAsyncioTestCase):
         server = self.make_server("unused")
         agent = self.make_agent(server, "profile-errors", "sk-test-errors")
 
-        with self.assertRaises(Exception):
+        with self.assertRaises(Exception) as raised:
             await agent.run("error-demo")
+
+        self.assertNotIn("sk-test-errors", str(raised.exception))
+        self.assertEqual(server.request_count, 1)
+
+    async def test_request_timeout_is_bounded_by_client_policy(self) -> None:
+        server = self.make_server("unused")
+        agent = self.make_agent(
+            server,
+            "profile-timeout",
+            "sk-test-timeout",
+            timeout=0.05,
+        )
+
+        with self.assertRaises(Exception):
+            await agent.run("timeout-demo")
+
+        self.assertEqual(server.request_count, 1)
+
+    async def test_truncated_sse_is_not_reported_as_success(self) -> None:
+        server = self.make_server("incomplete-stream")
+        agent = self.make_agent(server, "profile-disconnect", "sk-test-disconnect")
+
+        with self.assertRaises(Exception):
+            async with agent.run_stream("disconnect-demo") as streamed:
+                async for _ in streamed.stream_text(delta=True):
+                    pass
 
         self.assertEqual(server.request_count, 1)
 
