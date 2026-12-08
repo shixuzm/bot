@@ -50,6 +50,8 @@ class ProviderCredentials(BaseModel):
             if not _HEADER_NAME.fullmatch(name):
                 raise ValueError("自定义 Header 名称无效")
             normalized = name.casefold()
+            if normalized == "authorization":
+                raise ValueError("自定义 Header 不允许覆盖 Authorization；请使用 api_key 凭据字段")
             if normalized in seen:
                 raise ValueError("自定义 Header 名称不能仅大小写不同")
             seen.add(normalized)
