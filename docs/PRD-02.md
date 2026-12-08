@@ -15,7 +15,7 @@ PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正�
 | PRD-02.1 内部契约 | 契约字段、默认值、流事件、凭据安全及依赖边界审查完成；对应 CI 全部通过 | 内部静态契约可进入验收；PydanticAI Agent/Provider/HTTP Client 的实际生命周期行为留在 02.3-A Spike 验证，不提前锁定强制 close/aclose API |
 | 本地 Profile/凭据存储 | 原子持久性、事务恢复、线程/多进程并发、失败关闭、口令加密密钥备份/恢复及崩溃可恢复密钥轮换均已实现并通过 CI | 外部 CredentialBackend 与 Profile 元数据的崩溃级跨资源恢复仍是明确限制；缓存隔离和迁移审查待完成 |
 | PRD-02.2 Adapter Registry | 已实现并通过 CI | 不可变启动期映射；重复注册拒绝、未知协议明确异常、协议字符串兼容查找、并发只读安全；真实 Adapter 接入留在 02.3-B |
-| PRD-02.3-A 集成 Spike（决策门） | 方案 A 已作为默认架构选定；Bot 边界集成验收未完成 | 方案 A（PydanticAI 原生 OpenAI-compatible Model/Provider）为唯一默认执行路径；方案 B 仅在 A 被测试证明无法满足明确要求时，经 ADR 批准后作为替代方案评估，不得并行保留 |
+| PRD-02.3-A 集成 Spike（决策门） | 方案 A 已选定；Bot Profile/凭据注入、Key 轮换/撤销、固定目标快照的集成测试已通过 CI #441；Router/Runtime 级验收未完成 | 方案 A 为唯一默认执行路径；继续验证真实 ModelRouter 单次解析、ResolvedModel 固定快照、Runtime 共享 Client 租约/事件循环隔离及生产入口接入；方案 B 仅在 A 被明确测试证明无法满足要求时重新评估 |
 | PRD-02.3-B OpenAI Chat Adapter | 未实现 | Spike 通过后实现内置 Provider 与可选 Gateway 的最小请求/响应、SSE、超时/取消/错误映射；同协议复用 Adapter，不重复解析实现 |
 | PRD-02.4 Router/Factory/ResolvedModel | 未实现 | 模型获取阶段解析一次 Route/Profile，产生固定目标 ResolvedModel；后续普通/工具续答/流式调用复用；配置变更需显式重新获取 |
 | PRD-02.5/02.6 Catalog 与 Capability | 未实现 | 可选目录、手动模型、UNKNOWN 状态、来源优先级、缓存与用户覆盖 |
@@ -63,8 +63,9 @@ PRD-02 完成后应具备：
 - 通过能力声明和契约测试识别实际支持范围。
 - 不支持的参数必须按明确策略拒绝或安全省略，不能伪造成功。
 - 未知能力保持 UNKNOWN，不根据模型名称猜测。
-- Provider 核心不强制依赖任何一家厂商 SDK。
-- 若使用厂商 SDK，必须封装在独立 Adapter 内。
+- Bot 领域层和 Agent 业务逻辑不直接依赖厂商 SDK。
+- 已选方案 A 允许 PydanticAI 的受控 OpenAI-compatible Provider 在模型执行边界内使用 OpenAI SDK；不得再创建 Agent 业务层直连 SDK 的旁路。
+- 只有协议语义确实无法由受控原生 Provider 满足时，才评估独立 Adapter/自定义 Model，并记录 ADR。
 - 服务商 API 变更应尽可能限制在对应 Adapter。
 
 ## 4. 领域对象与职责
@@ -80,7 +81,7 @@ PRD-02 完成后应具备：
 | ModelCatalog | 获取、规范化模型目录 | 推测模型能力 |
 | ModelMetadata | 内部统一模型描述 | 绑定某一家 SDK 类型 |
 | CapabilityResolver | 合并能力来源和用户覆盖 | 将 UNKNOWN 自动转成支持 |
-| Agent Model Interface | 由 PRD-02.3-A ADR 决定；方案 A 使用 PydanticAI 原生 Model/Provider，方案 B 才由自定义 Model 调用 Bot ModelClient | 无论选哪种方案，都不得让 Agent 读取凭据或自行判断外部协议 |
+| Agent Model Interface | 已选定 PydanticAI 原生 Model/Provider（方案 A）；Bot Router/Factory/ResolvedModel 负责固定目标、Profile 与受控凭据引用；Bot ModelClient 不作为 Agent 的必经调用层 | Agent 只使用一个由 Bot 创建和管理的 PydanticAI Model；不得直连 SDK、读取凭据或自行判断外部协议 |
 
 凭据通过独立 CredentialBackend/Secret Provider 抽象读取。PRD-02 不应把密钥明文放进普通 Profile 序列化、模型元数据、日志或异常文本。
 
@@ -503,7 +504,7 @@ Spike 必须覆盖：
 | 代码/方案 | 当前事实 | 是否为生产模型调用路径 |
 | --- | --- | --- |
 | Bot ModelClient / ProviderAdapter / AdapterRegistry | 已有接口契约和 Registry；尚无完整 HTTP Adapter/Factory，也未接入 Agent Runtime | 否；不是方案 A 的第二条调用链，后续仅在独立内部消费者确有需要时保留其端口价值 |
-| PydanticAI 原生 OpenAI-compatible Spike | 测试中通过 PydanticAI Agent + OpenAIChatModel + OpenAICompatibleProvider + AsyncOpenAI 调用本地 Mock 服务 | 否，仅为方案 A 的对照基准 |
+| PydanticAI 原生 OpenAI-compatible Spike | 测试中通过 PydanticAI Agent + OpenAIChatModel + OpenAICompatibleProvider + AsyncOpenAI 调用本地 Mock；新增真实 ConfigRepository/Profile/加密凭据边界集成测试 | 否，仍是测试证据，不是生产 Runtime |
 | python/src/hello_agent.py | 读取旧 Settings 并初始化裸 OpenAI SDK Client；没有发送模型请求 | 否，临时配置自检，后续迁移或删除 |
 | 方案 A | Bot 完成目标解析和安全检查后构造/持有 PydanticAI 原生 Model/Provider；请求由该执行对象发送 | 已选定；Bot 边界验收未完成 |
 | 方案 B | PydanticAI 自定义 Model 将请求转换为 Bot ModelClient；ModelClient 再调用 Bot Adapter | 未实现；仅当方案 A 无法满足已明确的协议/安全要求时才重新评估 |
@@ -536,6 +537,28 @@ Spike 必须覆盖：
 
 当前原生 Spike 仅覆盖方案 A 的基础对照行为（独立目标、工具调用、文本流、Usage、超时、错误、取消和 SDK Client 生命周期），并不覆盖 Bot 的 Router、ResolvedModel、CredentialBackend、Provider Runtime 和配置变更固定绑定，因此不能据此判定方案 A 已通过，也不能判定方案 B 已失败。
 
+
+#### 12.9.5 当前验证进展（2026-12-08）
+
+方案 A 的 Bot 边界集成已取得第一批自动化证据，但尚未达到 02.3-A 完整验收：
+
+- CI #437：原生 Provider 对照基线通过。
+- CI #440：HTTPX2/HTTPCore2 2.18.1 锁文件更新、依赖安装、单元测试、边界检查、MCP 自检、漏洞审计和许可证清单全部通过。
+- CI #441：新增 Bot Profile/ConfigRepository 集成测试全部通过；该测试使用真实本地加密凭据仓库，而非测试中硬编码 Profile/Key。
+- 同一 PydanticAI Model 在 API Key 轮换后，通过 OpenAI SDK 3.65.0 的异步 API-key provider 按请求读取新 Key；凭据撤销时在发出 HTTP 请求前失败关闭。
+- Profile 的 Base URL 更新不改变已创建 Model 的目标；只有显式重新读取 Profile 并创建新 Model 后才访问新目标。该测试验证固定目标快照行为，但不等同于生产 ModelRouter 已实现或证明 Router 只解析一次。
+- `ProviderCredentials` 的 repr 与普通序列化输出不包含测试密钥；Agent context 退出后外部创建的 SDK Client 仍由 Bot/测试所有者负责关闭。
+
+**仍未通过/尚未实现的验收项：**
+
+1. 生产 ModelRouter、ResolvedModel 和 ProviderRuntime 尚未实现；当前集成测试在 Spike 辅助方法中组装原生 Provider，不能冒充正式 Factory。
+2. Router 解析计数恰为一次，以及同一 ResolvedModel 多轮、工具续答、流式请求复用目标的生产级测试尚未实现。
+3. Provider Runtime 的共享 Client 租约、多个 Agent 并发使用、单个 Agent 退出不影响其他 Agent、幂等关闭和活动租约保护尚未实现/验证。
+4. HTTP Client 按事件循环隔离及跨事件循环误用拒绝策略尚未实现/验证。
+5. 自定义敏感 Header 的轮换/撤销、错误日志和运行时诊断的端到端脱敏尚需集成测试。
+6. `hello_agent.py` 仍是临时旧配置自检骨架；它只初始化裸 SDK Client、不发送模型请求，不属于正式 Agent Runtime，但在生产模型工厂落地后应迁移为配置自检或删除，避免保留容易误解的第二个客户端入口。
+
+因此，CI #441 只能将方案 A 的 Profile/凭据/固定目标快照子集标记为通过；PRD-02.3-A 整体仍未完成，PRD-02.3-B 不启动，main 不更新。
 #### 12.9.4 决策与实施顺序
 
 1. 先补齐两种方案的 Bot 边界测试与资源所有权测试，不实现完整 HTTP Adapter。
