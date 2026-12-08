@@ -17,6 +17,7 @@ from .paths import cache_dir as default_cache_dir
 from .paths import config_dir as default_config_dir
 from .paths import profiles_file, remote_cache_dir, secrets_file
 from .secure_store import SecureStore
+from .credential_backend import EncryptedFileCredentialBackend
 from ._filesystem import ensure_directory, fsync_directory
 
 FILE_MODE = 0o600
@@ -34,10 +35,8 @@ class ConfigRepository:
         self.lock_file = self.config_dir / "profiles.lock"
         self.secure_store = secure_store or SecureStore(self.config_dir / "fernet.key")
         if credential_backend is None:
-            from .credential_backend import EncryptedFileCredentialBackend
-            credential_backend = EncryptedFileCredentialBackend(self.secrets_file, self.secure_store)
+                credential_backend = EncryptedFileCredentialBackend(self.secrets_file, self.secure_store)
         self.credential_backend = credential_backend
-        from .credential_backend import EncryptedFileCredentialBackend
         if (
             isinstance(self.credential_backend, EncryptedFileCredentialBackend)
             and self.credential_backend.path.resolve() == self.secrets_file.resolve()
@@ -264,7 +263,6 @@ class ConfigRepository:
         return self.get_credentials(profile_id).headers
 
     def _uses_file_backend(self):
-        from .credential_backend import EncryptedFileCredentialBackend
         return (
             isinstance(self.credential_backend, EncryptedFileCredentialBackend)
             and self.credential_backend.path.resolve() == self.secrets_file.resolve()
