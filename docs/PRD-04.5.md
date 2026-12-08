@@ -34,7 +34,7 @@
 
 Worker 仅依赖稳定的 ExecutionBackend 契约。实现至少包括 InProcessBackend（PRD-04）与 ProcessBackend（本阶段）。父进程负责 Principal 签发/验证、统一 Policy/Approval 决策、调度、持久化和结果确认；子进程只获得绑定当前 Attempt 的最小 Capability Grant 并执行已批准工作单元，不持有主进程凭据库访问能力，也不能自行扩大权限。
 
-父子协议采用版本化结构化消息，包含 protocol_version、task_id、task_version/hash、run_id、attempt_id、worker_id、request_id、operation、payload、deadline 和 trace_id。父进程为权威身份来源；子进程不能自行声明更高权限。
+父子协议采用版本化结构化消息，包含 protocol_version、task_id、task_version/hash、run_id、attempt_id、worker_id、principal_id、capability_grant_id、policy_decision_id（适用时）、request_id、operation、payload、deadline、correlation_id 和 trace_id。所有授权字段由父进程签发/验证；子进程只能回传引用，不能自行声明或扩大授权。父进程为权威身份来源；子进程不能自行声明更高权限。
 
 禁止使用不安全的任意对象反序列化。输入/输出必须 Schema 校验、大小限制和明确的错误类型。凭据默认不传递；确需临时秘密时使用最小权限、短期、仅对子进程可见的受控注入方式，并在结束时清理。
 
