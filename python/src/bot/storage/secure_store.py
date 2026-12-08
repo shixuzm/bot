@@ -63,13 +63,16 @@ class SecureStore:
         ).decode("ascii")
 
     def decrypt_secret(self, token: str) -> str:
+        """只使用已存在的密钥解密；解密路径绝不创建或替换密钥。"""
         if token == "":
             return ""
         if not isinstance(token, str):
             raise TypeError("密文必须是字符串")
         try:
-            return Fernet(self.load_or_create_key()).decrypt(
-                token.encode("ascii")
-            ).decode("utf-8")
-        except (InvalidToken, UnicodeEncodeError, UnicodeDecodeError) as exc:
+            key = self.key_file.read_bytes()
+        except FileNotFoundError as exc:
+            raise ValueError("本地加密密钥缺失；为保护现有密文，拒绝自动生成新密钥") from exc
+        try:
+            return Fernet(key).decrypt(token.encode("ascii")).decode("utf-8")
+        except (InvalidToken, TypeError, ValueError, UnicodeEncodeError, UnicodeDecodeError) as exc:
             raise ValueError("本地密钥无法解开已保存的本地秘密") from exc
