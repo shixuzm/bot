@@ -11,6 +11,18 @@ FILE_MODE = 0o600
 DIR_MODE = 0o700
 
 
+def _fsync_directory(path: Path) -> None:
+    """Persist directory-entry changes after atomic filesystem operations."""
+    if os.name == "nt":
+        return
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    fd = os.open(path, flags)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 class SecureStore:
     def __init__(self, key_file: Path | None = None):
         self.key_file = Path(key_file or fernet_key_file)
@@ -47,11 +59,13 @@ class SecureStore:
             try:
                 # 硬链接只会在完整临时文件已关闭后出现，避免其他进程读到半成品。
                 os.link(temp_path, self.key_file)
+                _fsync_directory(self.key_file.parent)
                 return key
             except FileExistsError:
                 return self.key_file.read_bytes()
         finally:
             temp_path.unlink(missing_ok=True)
+            _fsync_directory(self.key_file.parent)
 
     def encrypt_secret(self, plaintext: str) -> str:
         if not isinstance(plaintext, str):
