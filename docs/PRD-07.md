@@ -139,3 +139,39 @@ PRD-09/10 的视图只能在相应 API、权限和功能已交付后启用。远
 ## 12. 完成定义
 
 只有真实内核集成、审批/执行/结果端到端流程、数据保护、升级迁移、可访问性、平台打包和发布验收全部通过，才可标记 PRD-07 完成。
+
+## 13. T3 多端控制平面与 Arco UI 设计参考（2026-12-08）
+
+### 13.1 多端控制平面
+
+- Bot 内核拥有权威任务状态、权限和执行环境；桌面 UI 是 V1 客户端，未来 Web/移动端仍通过同一版本化 Application API 和事件订阅工作。
+- 客户端连接管理、订阅恢复、cursor、重连、背压和资源切换应放入共享 Client Runtime/SDK，而不是由每个页面自行实现。
+- 每个环境/工作区具有明确身份；当某个远程环境不可用时，不能静默回退到另一环境或使用客户端本地凭据/文件。
+- 认证连接只证明调用者身份；每个命令、查询和订阅仍由内核逐项执行权限检查。
+- UI 显示服务端持久状态，不根据本地计时器或页面缓存推断 Worker、审批或任务已完成。
+
+### 13.2 Arco Design 的设计系统借鉴
+
+- 建立统一 Design Tokens（颜色、字体、间距、圆角、阴影、动效、层级和语义状态），支持明暗主题与未来品牌换肤。
+- 常用 Button/Input/Select/Status/EmptyState、TaskCard、ApprovalPanel、WorkerPanel、Artifact/DiffViewer 等抽象为可复用组件。
+- 组件必须有 loading、empty、error、disabled、unknown、partial 等状态；状态色语义统一。
+- 组件文档和示例与实际实现保持同步；组件级定制不能绕过全局可访问性、键盘导航和对比度要求。
+- React/Vue/Electron 具体组合仍由 07.1 Spike 选择；本节不等于批准直接安装 Arco 包。
+
+### 13.3 Kosmos Arco 的受约束生成式 UI 借鉴
+
+未来可增加独立 Generative UI Layer，但不进入 V1 主流程：
+- 每个 UI Block 使用版本化 Manifest：稳定 type、Schema、描述、尺寸/输入适配规则、Golden Examples 和安全 Renderer。
+- Registry 是唯一组件能力来源；可由其生成 JSON Schema、Agent 可见词汇、校验器、文档和渲染映射，避免 Prompt 与实际组件脱节。
+- Agent 输出结构化 Block JSON/受限语法；运行时先校验 Schema、权限、数据绑定和动作，再渲染。
+- 不允许 Agent 任意生成/执行 JavaScript、HTML、CSS、模块导入或直接访问 DOM/本地文件。
+- 即时会话块与可持久化应用分开；持久化应用有版本、来源、权限和删除策略。
+- Block 只能使用 Application API 提供的数据和动作；敏感操作仍由内核 Policy/Approval 重新授权。
+
+### 13.4 验收补充
+
+- [ ] UI 断线/重连、事件补拉、重复/乱序事件和多环境切换有测试。
+- [ ] 远程环境不可用时不会错误使用本地环境或凭据。
+- [ ] 设计 Token 与组件状态统一，明暗主题、键盘和屏幕阅读器验收通过。
+- [ ] 未知/非法 UI Block、越权数据绑定和未授权动作均被拒绝。
+- [ ] Agent 生成 UI 不执行任意脚本，且 UI 展示不授予执行权限。
