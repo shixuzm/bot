@@ -63,13 +63,14 @@ V1 类型限定为 task_update、work_request、work_claim、work_result、statu
 
 ## 6. 持久化与一致性
 
-V1 SQLite 至少保存 Conversation/Channel、授权成员快照或可重建关系、Message、Delivery/Receipt、WorkItem Claim 和任务事件关联。
+V1 SQLite 至少保存 Conversation/Channel、授权成员快照或可重建关系、Message、Delivery/Receipt、WorkItem Claim 和任务事件关联。 消息库必须参与 PRD-00 第 12.15 节全局快照屏障，导出一致性 Message/Delivery/Receipt/Claim 状态及 sequence/cursor；跨域 Outbox/Inbox 状态必须与其对应事务水位闭合。
 
 任务状态事实以 PRD-03 状态机/事件为准；消息仅是沟通记录。若一个业务动作同时写消息与任务事件，优先在同一事务提交；跨存储时必须采用 Outbox/Inbox 或可恢复 Saga，定义中间状态、幂等键和补偿/人工核验。不能出现“消息显示成功但任务状态未提交”。跨域投递按至少一次处理，不承诺 exactly-once。
 
 投递状态至少包含 pending、delivered、acknowledged、processed、failed、expired。投递失败不等于业务动作失败。频道内 sequence 由存储层分配；不承诺跨频道全局顺序。相同 message_id 重复提交返回既有结果；同一幂等键对应不同 payload 摘要时拒绝。乱序按 sequence/causation_id 处理，不用时间戳猜测因果。
 
-定义保留、归档、删除和 Artifact 生命周期。删除不得破坏仍被审批/审计/验收引用的必要证据；保留最小审计元数据时须脱敏并告知用户。
+定义保留、归档、删除和 Artifact 生命周期。删除遵循 PRD-00 第 12.15 节：先撤销访问并 tombstone，再幂等清理消息正文、附件引用和派生索引；不得删除 PRD-03 的任务状态/审批等权威事实，也不得把历史备份残留误报为已彻底销毁。保留最小审计元数据时须脱敏并告知用户。
+消息记录和 Delivery 派生状态必须参与全局快照；恢复后重复投递/消费仍由原幂等键去重，不得因恢复重发已确认的非幂等操作。
 
 ## 7. 安全、隐私与可观测性
 
