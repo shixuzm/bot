@@ -22,7 +22,7 @@
 - 执行前审批/策略二次校验。
 - 步骤状态、检查点、幂等键和回执持久化。
 - 有界执行轮次、暂停/等待、恢复、取消和终态。
-- 结果、错误、Artifact 引用和可验证证据回传。
+- 结果、错误、Artifact 引用和可验证证据回传；Artifact 通过 PRD-06 暂存/提交接口进入权威存储。
 - 超时、取消、异常、进程中断和未知副作用处理。
 - Mock Worker、Mock Agent/Tool 和离线测试。
 
@@ -58,7 +58,7 @@ PRD-04 的“执行上下文隔离”是领域状态、会话上下文、工具�
 
 至少包括 task_id、TaskPackageVersion ID/摘要、run_id、attempt_id、worker_id、已验证步骤输入、前序结果引用、允许使用的工具标识及参数 Schema、受限工作区/资源策略引用、取消信号、截止时间、预算和 trace/correlation ID。
 
-不得将客户端传入的 approved 布尔值作为授权凭证。Worker 只接收内核验证通过的授权上下文引用，并在执行敏感动作前再次请求 Policy/Approval 校验。
+不得将客户端传入的 approved 布尔值作为授权凭证。Worker 只接收内核签发的 worker Principal 和范围受限的 Capability Grant；授权上下文引用必须关联统一 PolicyDecision、TaskPackageVersion、Approval（如需要）及动作摘要。执行敏感动作前再次请求统一 Policy/Approval 校验，不接受调用方自报身份或 approved 标记。
 
 ### 4.2 Worker 输出
 
@@ -121,7 +121,7 @@ PRD-04 的“执行上下文隔离”是领域状态、会话上下文、工具�
 - 状态、检查点和事件遵循 PRD-03 的事务/幂等约束。
 - 任务事件具有 schema_version、sequence/cursor 和稳定 event_id。
 - 重复事件可去重；客户端断线不终止 Worker；恢复后可补拉事件。
-- 结果和 Artifact 先写入/确认，再将步骤标记完成；引用必须可验证存在。
+- 结果和 Artifact 先经 PRD-06 暂存/校验/提交确认，再将步骤标记完成；引用必须可验证存在。
 - 外部副作用记录 PREPARED、IN_PROGRESS、CONFIRMED、OUTCOME_UNKNOWN 等状态；数据库事务不能回滚外部系统操作。
 
 ## 9. 实施切片
