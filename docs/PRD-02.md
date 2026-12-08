@@ -690,3 +690,23 @@ Provider 返回的 Token 用量必须区分“未提供”与“明确为零”�
 - [ ] 密钥硬链接发布后同步父目录；并发创建不会返回未发布的临时密钥。
 - [ ] 多线程并发保存不同 Profile 后，所有 Profile 和各自凭据均完整保留。
 - [ ] 测试覆盖中断恢复与并发写入；跨进程行为由文件锁契约和 CI 环境验证。
+
+### 12.16 独立凭据后端并发与跨资源一致性（确认决策，2026-12-08）
+
+`CredentialBackend` 公共协议继续保持 `get_secret`、`set_secret`、`delete_secret` 三个方法，不强制第三方实现增加锁或事务方法。
+
+- `EncryptedFileCredentialBackend` 必须使用与数据文件绑定的 sidecar lock 文件，在锁内完成读取、修改、原子写入的完整 read-modify-write 周期；锁必须由操作系统文件锁实现，以便多个实例和多个进程共享同一互斥边界。
+- `get_secret`、`set_secret`、`delete_secret` 均使用同一把后端锁。只锁 `_write` 不足以防止两个调用先读取同一旧版本、再依次覆盖对方更新。
+- `ConfigRepository` 可继续先持有 Profile 仓库锁，再调用文件凭据后端锁；锁顺序固定为 Profile lock → CredentialBackend lock。后端不得回调仓库操作，避免锁反转。
+- 注入的自定义/第三方 `CredentialBackend` 仍保持原协议兼容。其并发安全由该后端自身负责；ConfigRepository 的仓库锁只保护同一仓库实例/同一锁文件下的仓库入口，不能替代第三方后端对其独立调用者的同步。
+- 外部凭据后端与本地 Profile JSON 是两个独立资源，现有异常回滚只能处理进程仍在运行且能捕获异常的情况。突然断电/进程被强制终止时，可能出现凭据已更新但 Profile 未提交，或 Profile 仍存在但凭据已删除。V1 不得把该路径描述为跨资源原子事务；后续如需强一致性，必须设计不泄漏明文的持久操作日志/恢复协议，或由后端提供可选事务扩展，并明确第三方后端的能力降级行为。
+- 本地加密文件后端的并发写入不改变既有 `secrets.json` 数据格式，也不改变第三方 CredentialBackend 的必需方法。
+
+验收要求：
+- [ ] 两个独立 `EncryptedFileCredentialBackend` 实例并发写入同一文件时，不丢失不同 key 的更新。
+- [ ] 并发读写和删除使用同一 sidecar 文件锁，不产生半写入 JSON 或 read-modify-write 覆盖。
+- [ ] 后端锁超时按明确错误向调用方传播，不静默跳过写入。
+- [ ] ConfigRepository 与内置文件后端的锁顺序固定，不发生自锁/死锁。
+- [ ] CredentialBackend Protocol 的三个既有方法签名保持不变。
+- [ ] 文档明确外部后端与 Profile 元数据当前不具备进程崩溃级跨资源原子性；不得把异常回滚等同于崩溃恢复。
+- [ ] 对第三方后端不增加强制方法，外部并发/事务能力以其实现契约为准。
