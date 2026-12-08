@@ -32,7 +32,7 @@
 
 ## 4. 架构与进程协议
 
-Worker 仅依赖稳定的 ExecutionBackend 契约。实现至少包括 InProcessBackend（PRD-04）与 ProcessBackend（本阶段）。父进程负责授权、调度、持久化和结果确认；子进程只执行已批准的工作单元，不持有主进程凭据库访问能力。
+Worker 仅依赖稳定的 ExecutionBackend 契约。实现至少包括 InProcessBackend（PRD-04）与 ProcessBackend（本阶段）。父进程负责 Principal 签发/验证、统一 Policy/Approval 决策、调度、持久化和结果确认；子进程只获得绑定当前 Attempt 的最小 Capability Grant 并执行已批准工作单元，不持有主进程凭据库访问能力，也不能自行扩大权限。
 
 父子协议采用版本化结构化消息，包含 protocol_version、task_id、task_version/hash、run_id、attempt_id、worker_id、request_id、operation、payload、deadline 和 trace_id。父进程为权威身份来源；子进程不能自行声明更高权限。
 
@@ -52,7 +52,7 @@ Worker 仅依赖稳定的 ExecutionBackend 契约。实现至少包括 InProcess
 
 ## 7. 状态、结果与持久化
 
-进程启动、就绪、执行、取消请求、终止确认、退出码、信号、超时、崩溃、输出截断和结果提交均产生结构化状态事件。子进程退出不等于任务成功；只有父进程验证结果、授权摘要和 Artifact 后才提交成功状态。
+进程启动、就绪、执行、取消请求、终止确认、退出码、信号、超时、崩溃、输出截断和结果提交均产生结构化状态事件。子进程退出不等于任务成功；只有父进程复核 Principal/Capability Grant、Policy/Approval、任务摘要和执行结果，并通过 PRD-06 Artifact 暂存/提交接口完成内容验证后，才提交成功状态。
 
 结果未知时禁止自动重放非幂等副作用。重启恢复必须关联原 TaskPackage 版本、Run/Attempt、幂等键和外部副作用状态。
 
