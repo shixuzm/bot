@@ -56,6 +56,10 @@ class EncryptedFileCredentialBackend:
         if not isinstance(value, str):
             raise TypeError("凭据值必须是字符串")
         data = self._read()
+        if data and not self.secure_store.key_file.exists():
+            raise CredentialBackendError(
+                "本地加密密钥缺失且已有凭据密文；拒绝创建新密钥或修改现有凭据"
+            )
         record = data.get(namespace, {})
         if not isinstance(record, dict):
             raise CredentialBackendError(f"凭据命名空间损坏: {namespace}")
