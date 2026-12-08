@@ -563,11 +563,22 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                             agent_b = Agent(lease_b.model)
                             fourth = await agent_b.run("runtime-after-explicit-reresolve")
 
-                        # Releasing lease A1 must not close the shared Client while
-                        # lease A2 is still active.
-                        await lease_a1.aclose()
-                        self.assertEqual(runtime.active_client_count, 1)
-                        fifth = await agent_a2.run("runtime-after-sibling-release")
+                            # Releasing lease A1 must not close the shared Client
+                            # while lease A2 is still active.
+                            await lease_a1.aclose()
+                            self.assertEqual(runtime.active_client_count, 2)
+                            fifth = await agent_a2.run("runtime-after-sibling-release")
+
+                            repository.save_profile(
+                                profile,
+                                credentials=ProviderCredentials(
+                                    api_key="",
+                                    headers={"X-Bot-Profile": "revoked-header"},
+                                ),
+                            )
+                            with self.assertRaises(Exception):
+                                await agent_b.run("runtime-after-credential-revocation")
+                            self.assertEqual(server_b.request_count, 1)
 
                         self.assertEqual(first.output, "runtime-profile-a")
                         self.assertEqual(second.output, "runtime-profile-a")
@@ -597,17 +608,6 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                             server_b.request_headers[0]["x-bot-profile"],
                             "rotated-header",
                         )
-
-                        repository.save_profile(
-                            profile,
-                            credentials=ProviderCredentials(
-                                api_key="",
-                                headers={"X-Bot-Profile": "revoked-header"},
-                            ),
-                        )
-                        with self.assertRaises(Exception):
-                            await agent_b.run("runtime-after-credential-revocation")
-                        self.assertEqual(server_b.request_count, 1)
 
     async def test_native_agent_executes_tool_calls_and_preserves_usage(self) -> None:
         server = self.make_server("unused")
