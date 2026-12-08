@@ -77,7 +77,7 @@ cd python
 
 | 检查目的 | 命令 |
 | --- | --- |
-| Agent 最小环境自检（空 Key 不构造客户端） | `.venv/bin/python src/hello_agent.py` |
+| 旧版 `.env` 配置读取自检（不创建 SDK 客户端、不发起请求） | `.venv/bin/python src/hello_agent.py` |
 | MCP 示例工具链路清单自检 | `PYTHONPATH=src .venv/bin/python scripts/checks/agent_mcp_check.py` |
 | 本地配置、加密存储和缓存边界自检 | `PYTHONPATH=src .venv/bin/python scripts/checks/config_store_check.py` |
 | Provider 请求、响应和流事件契约自检 | `PYTHONPATH=src .venv/bin/python scripts/checks/provider_contract_check.py` |
