@@ -3,7 +3,7 @@
 > **文档类型：** Product Requirements Document / 项目总需求与产品计划书  
 > **项目：** Bot — 本地多 Provider AI Agent 任务协作系统  
 > **当前仓库：** `shixuzm/bot`（私有仓库）  
-> **当前阶段基线（2026-12-08）：** PRD-00、PRD-01 已完成；PRD-02.1 的基础契约代码已落地并纳入 CI 边界检查，尚未完成切片验收；Provider HTTP Adapter、Registry、Factory、模型目录和能力解析尚未实现。本地凭据安全专项已完成近期代码与 CI 验证，但 PRD-02 整体仍未验收。PRD-09 已定义底层自我迭代进化引擎的架构与实施计划，尚未实现；PRD-10 已定义底层知识库引擎的架构与实施计划，尚未实现。开源依赖许可证清单已由 CI 生成并作为构建产物保存；人工逐项核对尚未完成。
+> **当前阶段基线（2026-12-08）：** PRD-00、PRD-01 已完成；PRD-02.1 内部契约审查已完成，PRD-02.2 不可变 Adapter Registry 已实现并通过测试与 CI；真实 HTTP/SSE Adapter、PydanticAI 执行路径、Factory、模型目录和能力解析尚未实现，PRD-02 整体仍未验收。本地凭据安全专项已完成近期代码与 CI 验证，但外部 CredentialBackend 与 Profile 元数据的崩溃级跨资源恢复、缓存隔离和迁移审查仍待完成。PRD-09 已定义底层自我迭代进化引擎的架构与实施计划，尚未实现；PRD-10 已定义底层知识库引擎的架构与实施计划，尚未实现。开源依赖许可证清单已由 CI 生成并作为构建产物保存；人工逐项核对尚未完成。
 > **状态：** V1 产品需求基线；不代表所有功能已经实现。  
 > **配套文档：** [PRD-00 产品基础与架构边界](PRD-00.md) · [PRD-01 Python 项目骨架交付记录](PRD-01.md) · [PRD-02 Provider 接入层计划](PRD-02.md) · [PRD-03 任务与人工审查计划](PRD-03.md) · [PRD-04 Worker 执行计划](PRD-04.md) · [PRD-04.5 Worker 进程隔离](PRD-04.5.md) · [PRD-05 内部协作消息](PRD-05.md) · [PRD-06 结果汇聚与证据](PRD-06.md) · [PRD-07 桌面应用](PRD-07.md) · [PRD-08 远程 Worker](PRD-08.md) · [PRD-09 底层自我迭代进化引擎](PRD-09.md) · [PRD-10 底层知识库引擎](PRD-10.md) · [开源项目调研与复用决策](OPEN_SOURCE_RESEARCH.md)。
 
