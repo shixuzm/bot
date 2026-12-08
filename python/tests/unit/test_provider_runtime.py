@@ -172,6 +172,7 @@ class ProviderRuntimeTests(unittest.IsolatedAsyncioTestCase):
         runtime = ProviderRuntime(FakeCredentialReader())
         lease = await runtime.acquire(resolved_model())
         entry = next(iter(runtime._entries.values()))
+        original_close = entry.client.close
         close_calls = 0
 
         async def fail_twice_then_close() -> None:
