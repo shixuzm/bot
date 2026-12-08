@@ -5,8 +5,8 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from .paths import fernet_key_file
 from ._filesystem import ensure_directory, fsync_directory
+from .paths import fernet_key_file
 
 FILE_MODE = 0o600
 DIR_MODE = 0o700
@@ -28,6 +28,8 @@ class SecureStore:
             raise ValueError("本地加密密钥文件无效或已损坏") from exc
         if os.name != "nt":
             self.key_file.chmod(FILE_MODE)
+            with self.key_file.open("rb") as key_handle:
+                os.fsync(key_handle.fileno())
         return key
 
     def _create_key_atomically(self) -> bytes:
@@ -44,7 +46,7 @@ class SecureStore:
                 file.flush()
                 os.fsync(file.fileno())
             try:
-                # 硬链接只会在完整临时文件已关闭后出现，避免其他进程读到半成品。
+                # 先发布完整密钥，再同步目录，确保硬链接目录项持久化。
                 os.link(temp_path, self.key_file)
                 fsync_directory(self.key_file.parent)
                 return key
