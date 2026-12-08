@@ -631,7 +631,9 @@ Agent Autoloop 的安全说明明确区分规则提示与实际权限边界：`a
 - [ARCO 论文](https://arxiv.org/abs/2606.21262)。
 - [ARCO 研究代码](https://github.com/zihangtian/ARCO)。
 
-ARCO（Adaptive Rubric CO-evolution）提出由 Rubric 模型为每个动作生成多条自然语言标准，并对步骤进行条件化评分；论文进一步研究 Rubric 模型与策略在同一 on-policy 轨迹上的共同演进，并以轨迹分解约束连接步骤奖励与最终结果。论文报告 HotpotQA、2WikiMultiHopQA、MuSiQue 等多跳问答基准及两种开源模型；公开仓库 README 则明确提供 HotpotQA + Qwen3-4B 的最小实现，包含教师轨迹预热、策略/Rubric 模型 SFT 与后续 RL 训练流程。其研究结论和训练管线不能直接外推为通用 Bot 进化架构。
+ARCO（Adaptive Rubric CO-evolution）提出由共享骨干的 Rubric 模型为每个动作生成 K=3 条自然语言标准，并输出 Rubric 条件化步骤奖励；轨迹分解约束使步骤奖励总和与二元结果奖励相联系，Rubric 模型与策略在同一 on-policy rollout 上共同优化。论文报告 HotpotQA、2WikiMultiHopQA、MuSiQue 等多跳问答基准及两种开源模型。
+
+源码级核验发现，公开仓库只有 7 次提交，提供的是 HotpotQA + Qwen3-4B-Instruct-2507 的最小训练实现：GPT 教师轨迹预热、策略 π 与 Rubric 模型 μ 的 SFT、再进入共同演进 RL；默认使用 LoRA/bf16、vLLM、SimCSE 检索器，配置采用 2,000 条训练样本和 500 条评估样本，README 说明单张 80GB GPU 可运行 Qwen3-4B 设置。requirements.txt 固定了 torch 2.6.0、transformers 4.46.3、vllm 0.6.4.post1 等研究环境依赖。该仓库根目录未发现 LICENSE 文件（GitHub 内容接口对 LICENSE 返回 404），因此不能据此假定源码可再分发或可复制；只参考论文方法与公开说明，未经作者许可不复制代码或训练数据。其特定数据、模型、硬件和训练管线不能直接外推为通用 Bot 进化架构。
 
 可借鉴机制：
 - 把任务拆成可核验步骤，对每一步定义与当时上下文相关的评价标准，而非只给整个任务一个总分。
