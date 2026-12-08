@@ -647,15 +647,15 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
 
+            route = repository.save_route(ModelRoute(profile_id=profile.id))
             reader = CountingProfileReader(repository)
-            router = ModelRouter(reader)
+            router = ModelRouter(reader, route_reader=repository)
             provider_runtime = ProviderRuntime(repository)
             agent_runtime = AgentRuntime(router, provider_runtime)
-            route = ModelRoute(profile_id=profile.id)
 
             async with agent_runtime:
                 async with await agent_runtime.open_session(
-                    route,
+                    route.id,
                     agent_options={"tools": [add_numbers]},
                 ) as session:
                     self.assertEqual(reader.calls, 1)
@@ -689,7 +689,7 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                         await agent_runtime.aclose()
 
                 # A new session explicitly resolves the changed Profile once.
-                async with await agent_runtime.open_session(route) as next_session:
+                async with await agent_runtime.open_session(route.id) as next_session:
                     self.assertEqual(reader.calls, 2)
                     self.assertEqual(
                         next_session.resolved_model.base_url,
@@ -726,19 +726,16 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                     headers={"X-Bot-Profile": "cancel-runtime"},
                 ),
             )
+            route = repository.save_route(ModelRoute(profile_id=profile.id))
             provider_runtime = ProviderRuntime(repository)
             agent_runtime = AgentRuntime(
-                ModelRouter(repository),
+                ModelRouter(repository, route_reader=repository),
                 provider_runtime,
             )
 
             async with agent_runtime:
-                async with await agent_runtime.open_session(
-                    ModelRoute(profile_id=profile.id)
-                ) as session_a:
-                    async with await agent_runtime.open_session(
-                        ModelRoute(profile_id=profile.id)
-                    ) as session_b:
+                async with await agent_runtime.open_session(route.id) as session_a:
+                    async with await agent_runtime.open_session(route.id) as session_b:
                         self.assertEqual(provider_runtime.active_client_count, 1)
                         self.assertEqual(provider_runtime.active_lease_count, 2)
 
