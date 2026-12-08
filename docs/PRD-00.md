@@ -56,6 +56,7 @@ V1 不包含：
 | 层 | 职责 | 边界 |
 | --- | --- | --- |
 | Agent Runtime | PydanticAI Agent 生命周期、会话与 MCP 工具挂载 | 只依赖 Bot 统一模型调用入口，不直接选择 Provider 或读取凭据明文 |
+| Evolution Engine（进化引擎） | 经验采集、诊断、提案、隔离实验、证据评估、策略版本和回滚 | Bot 核心服务；不属于某个 Agent/Skill，不依赖具体 Agent Runtime；不能绕过 Policy/Approval/Sandbox 修改生产系统 |
 | 模型路由层 | 统一模型入口、Route/Profile 绑定、路由决策与路由结果 | 不实现厂商协议细节；不承担任务/审批逻辑 |
 | Provider/Gateway 接入层 | 按协议注册的 Adapter/Registry、Profile/Factory、模型目录和能力解析 | 直连 Provider 与同协议 Gateway 复用 Adapter；仅协议语义不同时使用专用 Adapter；不承载 Agent 任务逻辑 |
 | 审查闸门 | TaskPackage 状态机、批准/驳回和审查记录 | 未批准任务不得分发 |
@@ -79,6 +80,9 @@ V1 不包含：
 | ReviewDecision | 绑定具体 TaskPackageVersion 的批准/驳回结论、备注、审查者和审查时间 |
 | WorkerAssignment | 任务包到 Worker 的分派记录、状态、结果引用和错误 |
 | AgentMessage | 会话或 Worker 之间的消息记录；消息契约在 PRD-05 细化 |
+| ExperienceRecord | 由任务/执行/验收事实形成的可追溯经验记录；结构与生命周期见 PRD-09 |
+| ImprovementProposal | 具有证据、基线、风险、评估计划和回滚方案的候选改进 |
+| StrategyVersion | 经评估/授权发布的策略快照，具有版本、适用范围、状态和回滚关系 |
 
 基本关系：
 
@@ -340,3 +344,19 @@ Bot 采用**自有统一模型路由接口 + 内置 Provider 路由 + 可选外�
 6. **生命周期可控：** Agent/会话或应用级 Provider Runtime 明确拥有 Model/Provider/HTTP Client 的生命周期；必须验证并发安全、幂等关闭、取消清理和资源释放。运行时对象与秘密不得进入持久化配置。
 
 详细 Spike、DTO、凭据轮换和资源验收见 [PRD-02 第 12.9–12.11 节](PRD-02.md)。
+
+## 12.12 底层自我迭代进化引擎决策（2026-12-08）
+
+Bot 增加核心级 **Evolution Engine（进化引擎）**。它是独立于 Agent Runtime 的底层服务，不是某个 Agent 的 Skill、Prompt 或插件，也不引入第二套 Agent Runtime。完整实施与验收见 [PRD-09](PRD-09.md)。
+
+1. **核心定位：** 进化引擎消费任务、RunAttempt、TaskEvent、ReviewDecision、Worker 结果和 Artifact 验收证据，形成可追溯经验；它通过统一契约向 Agent/Worker 提供经验查询能力，但不让 Agent 直接写入进化存储。
+2. **闭环：** 经验采集 → 诊断 → 改进提案 → 隔离实验 → 证据评估 → Policy/Approval 决策 → 策略版本发布或回滚。单次进化运行必须有限、有预算、有终止条件。
+3. **记忆分层：** 情节经验保存单次运行事实；语义知识保存有证据支持的规律及反例；程序策略保存已验证且版本化的行为方案。模型输出和单次成功不能直接升级为长期规则。
+4. **默认监督：** 默认 E1（生成提案，人工审查后发布）。用户显式开启 E2 后，只允许白名单内、低风险、可逆的策略参数自动实验/发布，并必须具备 Canary、监控和自动回滚。E3（源码、依赖、权限、安全策略、凭据和发布流程修改）不得无人监督执行。
+5. **独立安全闸门：** Policy、Approval 和 Sandbox/Executor 相互独立。进化引擎不得修改自己的权限、审批规则、验收门槛或评分规则；模型不能批准自己的提案。
+6. **本地优先：** 复用 Bot 自有 SQLite/Repository 路线，不以云端记忆、向量数据库、分布式工作流或模型训练服务为前置依赖。原始会话/文件默认不复制，敏感信息不得进入经验库；用户可查看、暂停、导出和删除经验。
+7. **不阻断主业务：** 进化引擎故障或关闭不得影响普通聊天、模型调用和已批准任务执行。经验存储采用独立 Schema/Repository，通过稳定引用关联任务与 Artifact。
+8. **模型路由固定：** 单次 EvolutionRun 在获取模型时解析一次 ResolvedModel，后续诊断/提案调用复用固定目标，不在每次模型请求时重新路由；目标失败不得静默切换。
+9. **实施依赖：** 先稳定 PRD-03 任务/事件契约、PRD-04 执行事实和 PRD-06 验收证据，再推进自动采集、评估与发布。PRD-04.5 隔离能力通过验收前，不运行候选代码。
+10. **阶段状态：** PRD-09 目前仅完成架构与计划定义，未实现进化记忆、自动实验、策略发布或回滚能力，不得对外宣称已具备自我进化功能。
+
