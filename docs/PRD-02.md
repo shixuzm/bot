@@ -596,9 +596,13 @@ PydanticAI Agent Runtime
 #### 12.11.3 生命周期与并发
 
 - Agent/会话容器持有 ResolvedModel；若底层 HTTP Client 由多个 Agent 共享，则由应用级 Provider Runtime/Client Pool 持有并管理，ResolvedModel 只引用受控句柄。
-- 提供幂等 close/aclose；关闭后调用返回稳定的资源已关闭错误。
+- 资源所有权必须唯一：PydanticAI Agent/Model/Provider 只负责进入和退出其自身生命周期；由 Bot 注入 Provider 的外部 HTTP Client 不转移所有权，仍由创建它的 Provider Runtime 关闭。不得让任一 Agent 单独关闭仍被其他 Agent 使用的共享 Client。
+- Provider Runtime/Client Pool 必须明确事件循环归属。HTTP Client/连接池不得跨仍在运行的事件循环共享；按事件循环隔离资源，或在不支持跨循环场景时明确拒绝并返回稳定错误。
+- Runtime、ResolvedModel 句柄和 Agent/会话之间必须有明确的租约/引用关系。关闭应幂等；Runtime 关闭时先停止接收新租约，并等待或明确拒绝仍有活动租约的关闭请求，禁止提前释放仍在使用的 Client。
+- ModelClient 的 chat/stream 调用协议不因此被强制增加 close/aclose；资源释放属于 Runtime/资源句柄契约。若 Spike 证明某种 Adapter 需要独立客户端生命周期，再定义独立可选生命周期接口，避免让所有调用方承担不必要的强制方法。
 - 验证 Model/Provider/HTTP Client 的异步并发安全；不能证明安全时使用受控串行化或独立实例。
-- 取消、超时、异常和流中断路径必须关闭响应流并释放连接；关闭 Agent 不得遗留后台任务。
+- 取消、超时、异常和流中断路径必须关闭响应流并释放连接；关闭 Agent 不得遗留后台任务。由 Runtime 执行最终资源释放时，必须处理取消期间的清理，避免清理任务被取消而遗留连接。
+- PydanticAI 2.77.0 的基线行为：Agent async context manager 会进入静态 Model；Model 会进入 Provider；Provider 只关闭自己创建的 HTTP Client。传入外部 HTTP Client 时，外部所有者负责关闭。Spike 必须以锁定版本运行回归测试，不能把最新版文档的行为直接视为锁定版本契约。
 
 #### 12.11.4 必测场景补充
 
