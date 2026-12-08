@@ -58,6 +58,28 @@ class ConfigRepositoryTests(unittest.TestCase):
         self.assertNotIn("api-secret", self.repo.secrets_file.read_text())
         self.assertNotIn("header-secret", self.repo.secrets_file.read_text())
 
+    def test_credentials_snapshot_returns_atomic_profile_version(self):
+        item = profile("versioned-credentials")
+        self.repo.save_profile(
+            item,
+            credentials=ProviderCredentials(api_key="versioned-secret"),
+        )
+
+        first_credentials, first_version = self.repo.get_credentials_snapshot(item.id)
+        self.assertEqual(first_credentials.api_key, "versioned-secret")
+        self.assertEqual(first_version, item.updated_at.isoformat())
+
+        item.base_url = "https://changed-provider.example/v1"
+        self.repo.save_profile(
+            item,
+            credentials=ProviderCredentials(api_key="rotated-versioned-secret"),
+        )
+        second_credentials, second_version = self.repo.get_credentials_snapshot(item.id)
+
+        self.assertEqual(second_credentials.api_key, "rotated-versioned-secret")
+        self.assertEqual(second_version, item.updated_at.isoformat())
+        self.assertNotEqual(first_version, second_version)
+
     def test_route_round_trip_is_secret_free_and_profile_delete_cascades(self):
         item = profile("route-owner")
         self.repo.save_profile(
