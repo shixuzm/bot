@@ -36,16 +36,37 @@ class ModelRequest(BaseModel):
 
 
 class UsageInfo(BaseModel):
+    """上游实际提供的 Token 用量；缺失字段保持默认值，不推算。"""
+
     prompt_tokens: int = Field(default=0, ge=0, strict=True)
     completion_tokens: int = Field(default=0, ge=0, strict=True)
     total_tokens: int = Field(default=0, ge=0, strict=True)
 
+    @model_validator(mode="after")
+    def validate_total_tokens(self) -> "UsageInfo":
+        # 仅当调用方明确提供全部三个字段时校验；缺失字段不推算，
+        # 以兼容部分 Provider 不返回完整 usage 的既有行为。
+        required = {"prompt_tokens", "completion_tokens", "total_tokens"}
+        if required.issubset(self.model_fields_set):
+            expected = self.prompt_tokens + self.completion_tokens
+            if self.total_tokens != expected:
+                raise ValueError("total_tokens 必须等于 prompt_tokens 与 completion_tokens 之和")
+        return self
+
 
 class ModelResponse(BaseModel):
-    model_id: str
+    model_id: str = Field(min_length=1)
     content: str
     finish_reason: str | None = None
     usage: UsageInfo | None = None
+
+    @field_validator("model_id")
+    @classmethod
+    def normalize_model_id(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("model_id 不能为空")
+        return value
 
 
 class StreamEventType(str, Enum):
