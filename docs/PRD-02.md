@@ -1,6 +1,6 @@
 # PRD-02：Provider 接入与本地凭据存储实施计划
 
-> **状态（2026-12-08）：** PRD-02.1 基础契约代码已落地（统一请求/响应/流事件、ModelClient/ProviderAdapter 接口、凭据类型、错误类型和默认 Chat 兼容归一化），契约自检已纳入 CI；但切片仍未完成完整验收。真实 HTTP/SSE Adapter、Registry、Factory、模型目录和能力解析均未实现。本地加密凭据存储与 ConfigRepository 已有实验性实现及测试，仍待安全、恢复和一致性专项验收。
+> **状态（2026-12-08）：** PRD-02.1 内部契约审查已完成；PRD-02.2 不可变 Adapter Registry 已实现，并通过测试分支与主分支 CI。Registry 支持协议查找、重复注册拒绝、未知协议异常及并发只读查询。真实 HTTP/SSE Adapter、PydanticAI 执行路径、Factory、模型目录和能力解析仍未实现；本地加密凭据存储与 ConfigRepository 的安全、恢复和一致性边界继续按本计划专项验收。
 > **前置基线：** PRD-01 已完成。
 > **内部存储边界：** 本地加密 Profile、凭据后端与远程缓存纳入 PRD-02 统一验收范围。
 > **产品需求：** [项目总 PRD](PRD.md)。
@@ -14,7 +14,7 @@ PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正�
 | --- | --- | --- |
 | PRD-02.1 内部契约 | 契约字段、默认值、流事件、凭据安全及依赖边界审查完成；对应 CI 全部通过 | 内部静态契约可进入验收；PydanticAI Agent/Provider/HTTP Client 的实际生命周期行为留在 02.3-A Spike 验证，不提前锁定强制 close/aclose API |
 | 本地 Profile/凭据存储 | 原子持久性、事务恢复、线程/多进程并发、失败关闭、口令加密密钥备份/恢复及崩溃可恢复密钥轮换均已实现并通过 CI | 外部 CredentialBackend 与 Profile 元数据的崩溃级跨资源恢复仍是明确限制；缓存隔离和迁移审查待完成 |
-| PRD-02.2 Adapter Registry | 未实现 | 按协议标识注册/查找 Adapter；明确重复注册、未知协议、并发访问与注册生命周期，再实现 Mock 测试 |
+| PRD-02.2 Adapter Registry | 已实现并通过 CI | 不可变启动期映射；重复注册拒绝、未知协议明确异常、协议字符串兼容查找、并发只读安全；真实 Adapter 接入留在 02.3-B |
 | PRD-02.3-A 集成 Spike（决策门） | 未实现 | 对照 PydanticAI 原生 OpenAI-compatible Model/Provider 与 Bot 自有契约桥接；两个独立 Mock 服务端验证工具调用、流式、Usage、取消、错误、凭据与资源生命周期；形成唯一主路径 ADR |
 | PRD-02.3-B OpenAI Chat Adapter | 未实现 | Spike 通过后实现内置 Provider 与可选 Gateway 的最小请求/响应、SSE、超时/取消/错误映射；同协议复用 Adapter，不重复解析实现 |
 | PRD-02.4 Router/Factory/ResolvedModel | 未实现 | 模型获取阶段解析一次 Route/Profile，产生固定目标 ResolvedModel；后续普通/工具续答/流式调用复用；配置变更需显式重新获取 |
@@ -22,7 +22,7 @@ PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正�
 | PRD-02.7 DeepSeek 额度状态 | 未实现 | 只读官方额度接口、手动刷新、字段真实性和缓存失败策略 |
 | PRD-02.8 总体验收 | 未开始 | 完整测试、文档、CI 和无阻断级审查 |
 
-当前不应提前创建空 Registry/Factory/Adapter/Catalog 文件；按 02.1 验收后逐项实施。
+Registry 已按 PRD-02.2 实现并通过测试；不得提前创建空 Factory/具体 Adapter/Catalog 文件。后续按 02.3-A Spike 决策门与 02.3-B Adapter 切片逐项实施。
 
 ## 2. 目标与成功结果
 
@@ -328,7 +328,7 @@ python/
 
 - [ ] Provider、Protocol、Adapter 职责清晰。
 - [ ] 内部模型接口不暴露厂商 SDK 类型。
-- [ ] Registry 注册、查询、重复检测和异常处理通过测试。
+- [x] Registry 注册、查询、重复检测和异常处理通过测试。
 - [ ] OpenAI Chat 兼容 Adapter 完成普通与流式请求。
 - [ ] 自定义 Base URL、Header、凭据和超时可用。
 - [ ] 至少两个独立 Mock 服务端验证兼容接入。
