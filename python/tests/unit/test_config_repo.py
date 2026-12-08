@@ -232,6 +232,15 @@ class ConfigRepositoryTests(unittest.TestCase):
         self.assertFalse(key_file.exists())
         self.assertEqual(self.repo.secrets_file.read_bytes(), original_ciphertext)
 
+        unsupported = json.loads(backup_bytes)
+        unsupported["version"] = 999
+        backup.write_text(json.dumps(unsupported), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "口令错误或备份文件损坏"):
+            self.repo.restore_encryption_key_backup(backup, passphrase)
+        self.assertFalse(key_file.exists())
+        self.assertEqual(self.repo.secrets_file.read_bytes(), original_ciphertext)
+        backup.write_bytes(backup_bytes)
+
         self.repo.restore_encryption_key_backup(backup, passphrase)
         self.assertEqual(key_file.read_bytes(), original_key)
         restored = self.repo.get_credentials(item.id)
