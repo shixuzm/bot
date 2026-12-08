@@ -70,3 +70,7 @@ class ProviderRuntimeLoopError(ProviderError):
 
 class ActiveProviderLeasesError(ProviderError):
     """Provider Runtime 仍有活动租约，拒绝提前关闭共享 Client。"""
+
+
+class ProviderClientCloseError(ProviderError):
+    """共享 HTTP Client 关闭失败；资源保留在 Runtime 中，可重试清理。"""
