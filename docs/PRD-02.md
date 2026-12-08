@@ -1,6 +1,6 @@
 # PRD-02：Provider 接入与本地凭据存储实施计划
 
-> **状态（2026-12-08）：** PRD-02.1 内部契约审查已完成；PRD-02.2 不可变 Adapter Registry 已实现并通过 CI。PRD-02.3-A 已通过 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Model/Provider；CI #441 已验证 Bot Profile/凭据注入、API Key 轮换/撤销与固定目标快照子集；CI #468 已验证首轮 ModelRoute/ModelRouter/ResolvedModel/ProviderRuntime 实现、共享 Client 租约与事件循环隔离。相关实现位于 `providers/routing.py` 与 `bot/integrations/pydantic_ai_runtime.py`。生产 Agent 应用入口、持久化 Route/Gateway 目标、完整生命周期回归仍未完成；真实 HTTP/SSE Adapter、模型目录和能力解析也未实现。本地加密凭据存储与 ConfigRepository 的安全、恢复和一致性边界继续按本计划专项验收。
+> **状态（2026-12-08）：** PRD-02.1 内部契约审查已完成；PRD-02.2 不可变 Adapter Registry 已实现并通过 CI。PRD-02.3-A 已通过 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Model/Provider；CI #441 已验证 Bot Profile/凭据注入、API Key 轮换/撤销与固定目标快照子集；CI #468 已验证首轮 ModelRoute/ModelRouter/ResolvedModel/ProviderRuntime 实现、共享 Client 租约与事件循环隔离。相关实现位于 `providers/routing.py` 与 `bot/integrations/pydantic_ai_runtime.py`。AgentRuntime/AgentSession 应用层入口已初步实现并通过 CI #478；CLI/Worker/服务启动入口接线、持久化 Route/Gateway 目标和完整生命周期压力回归仍未完成；真实 HTTP/SSE Adapter、模型目录和能力解析也未实现。本地加密凭据存储与 ConfigRepository 的安全、恢复和一致性边界继续按本计划专项验收。
 > **前置基线：** PRD-01 已完成。
 > **内部存储边界：** 本地加密 Profile、凭据后端与远程缓存纳入 PRD-02 统一验收范围。
 > **产品需求：** [项目总 PRD](PRD.md)。
@@ -15,9 +15,9 @@ PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正�
 | PRD-02.1 内部契约 | 契约字段、默认值、流事件、凭据安全及依赖边界审查完成；对应 CI 全部通过 | 内部静态契约可进入验收；PydanticAI Agent/Provider/HTTP Client 的实际生命周期行为留在 02.3-A Spike 验证，不提前锁定强制 close/aclose API |
 | 本地 Profile/凭据存储 | 原子持久性、事务恢复、线程/多进程并发、失败关闭、口令加密密钥备份/恢复及崩溃可恢复密钥轮换均已实现并通过 CI | 外部 CredentialBackend 与 Profile 元数据的崩溃级跨资源恢复仍是明确限制；缓存隔离和迁移审查待完成 |
 | PRD-02.2 Adapter Registry | 已实现并通过 CI | 不可变启动期映射；重复注册拒绝、未知协议明确异常、协议字符串兼容查找、并发只读安全；真实 Adapter 接入留在 02.3-B |
-| PRD-02.3-A 集成 Spike（决策门） | 方案 A 已选定；Profile/凭据集成 CI #441 通过；ModelRouter/ResolvedModel/ProviderRuntime 首轮实现与测试 CI #468 通过；生产入口验收未完成 | 方案 A 为唯一默认执行路径；继续完成生产 Agent Runtime 接入、持久化 Route/Gateway 目标、并发/取消/关闭完整回归；方案 B 仅在 A 被明确测试证明无法满足要求时重新评估 |
+| PRD-02.3-A 集成 Spike（决策门） | 方案 A 已选定；Profile/凭据 CI #441、Router/ResolvedModel/ProviderRuntime CI #468、AgentRuntime/AgentSession 固定路由/工具/流式/取消 CI #478 均通过；CLI/Worker 接线未完成 | 方案 A 为唯一默认执行路径；继续完成 CLI/Worker/服务入口接线、持久化 Route/Gateway 目标、高并发/取消/关闭故障注入回归；方案 B 仅在 A 被明确测试证明无法满足要求时重新评估 |
 | PRD-02.3-B OpenAI Chat Adapter | 未实现 | Spike 通过后实现内置 Provider 与可选 Gateway 的最小请求/响应、SSE、超时/取消/错误映射；同协议复用 Adapter，不重复解析实现 |
-| PRD-02.4 Router/Factory/ResolvedModel | `ModelRoute`/`ModelRouter`/不可变 `ResolvedModel` 已初步实现；`ProviderRuntime.acquire()` 在 `bot.integrations.pydantic_ai_runtime` 创建 PydanticAI Model 并管理共享 Client 租约；CI #468 通过 | 完成生产入口集成、Route 持久化、Gateway 目标类型、能力快照与完整 Agent 生命周期验收；配置变更需显式重新解析 |
+| PRD-02.4 Router/Factory/ResolvedModel | `ModelRoute`/`ModelRouter`/不可变 `ResolvedModel`、`ProviderRuntime` 与 `AgentRuntime/AgentSession` 已初步实现；CI #468/#478 通过 | 完成 CLI/Worker/服务入口集成、Route 持久化、Gateway 目标类型、能力快照与完整 Agent 生命周期验收；配置变更需显式重新解析 |
 | PRD-02.5/02.6 Catalog 与 Capability | 未实现 | 可选目录、手动模型、UNKNOWN 状态、来源优先级、缓存与用户覆盖 |
 | PRD-02.7 DeepSeek 额度状态 | 未实现 | 只读官方额度接口、手动刷新、字段真实性和缓存失败策略 |
 | PRD-02.8 总体验收 | 未开始 | 完整测试、文档、CI 和无阻断级审查 |
@@ -549,20 +549,22 @@ Spike 必须覆盖：
 - 新增 `providers/routing.py`：`ModelRouter.resolve()` 对每次解析只读取一次 Profile，生成不含秘密的不可变 `ResolvedModel`；Profile 更新只影响下一次显式解析。
 - 新增 `bot/integrations/pydantic_ai_runtime.py`：Runtime 根据 ResolvedModel 创建 PydanticAI Model；同一目标快照共享 AsyncOpenAI Client，按租约计数在最后一个租约释放后关闭；单个 Runtime 固定绑定一个事件循环，跨循环使用明确拒绝。
 - API Key 每次请求经异步凭据回调读取；自定义 Header 在 Client 创建时快照，更新 Header 需显式重新解析并创建新租约。自定义 Header 不允许覆盖内置认证头，以免绕过 API Key 轮换/撤销。
+- CI #478：应用层 `bot.application.agent_runtime.AgentRuntime` 与 `AgentSession` 通过端到端测试。会话只解析一次 Route；工具调用/续答、普通请求和流式请求复用同一固定模型；Profile 更新只影响新会话；流未结束时禁止释放 Session；取消一个流不会取消共享 Client 上的兄弟会话；活动 Session 阻止 Runtime 提前关闭。
+- AgentSession 不允许在单次 `run()`/`run_stream()` 或 `agent_options` 中覆盖 model；应用层只通过 `AgentRuntime.open_session(route)` 获取会话，避免重新引入第二个模型选择入口。
 - 同一 PydanticAI Model 在 API Key 轮换后，通过 OpenAI SDK 3.65.0 的异步 API-key provider 按请求读取新 Key；凭据撤销时在发出 HTTP 请求前失败关闭。
 - Profile 的 Base URL 更新不改变已创建 Model 的目标；只有显式重新读取 Profile 并创建新 Model 后才访问新目标。该测试验证固定目标快照行为，但不等同于生产 ModelRouter 已实现或证明 Router 只解析一次。
 - `ProviderCredentials` 的 repr 与普通序列化输出不包含测试密钥；Agent context 退出后外部创建的 SDK Client 仍由 Bot/测试所有者负责关闭。
 
 **仍未通过/尚未实现的验收项：**
 
-1. ModelRouter/ResolvedModel/ProviderRuntime 已有首轮实现，但尚未接入生产 Agent 应用入口；当前还没有完整 Agent Runtime 装配层。
-2. ModelRouter 单次 Profile 读取、ResolvedModel 固定快照已有单元测试；生产配置下的多轮、工具续答、流式调用完整链路仍需端到端回归。
-3. Client 池的相同目标共享、最后租约关闭、活动租约阻止 Runtime 关闭、单个租约释放不影响同池其他租约已有测试；高并发压力、关闭异常恢复和取消期间释放仍需专项验证。
-4. 当前 Runtime 明确拒绝跨事件循环复用；应用必须为每个事件循环创建独立 Runtime。多循环应用装配与生命周期仍待验证。
+1. ModelRouter/ResolvedModel/ProviderRuntime 与应用层 AgentRuntime/AgentSession 已有首轮实现；仍需接入正式 CLI/Worker/服务启动入口，并补齐持久化 Route、Gateway 目标类型与完整应用装配。
+2. AgentRuntime 已有同一会话的工具调用/续答、普通请求和流式固定目标测试；仍需补齐真实业务工具集、结构化输出、多轮历史持久化和生产配置下的端到端回归。
+3. 基础共享 Client 租约、最后租约关闭、活动租约保护、取消一个流不影响兄弟会话已有测试；高并发压力、关闭异常恢复和取消期间故障注入仍需专项验证。
+4. 单个 Runtime 绑定事件循环并拒绝跨循环使用已有测试；生产应用按事件循环创建/关闭 Runtime 的装配仍需验证。
 5. API Key 轮换/撤销已有测试；自定义 Header 采用目标快照，更新后需显式重新解析；日志、异常和运行时诊断的端到端脱敏仍需补充。
 6. `hello_agent.py` 已移除裸 SDK Client 创建；当前只读取旧 Settings 并输出配置状态，不属于正式 Agent Runtime，也不构成第二个客户端入口。生产入口稳定后可删除该旧配置自检脚本。
 
-因此，CI #468 证明方案 A 的首轮路由解析与 Runtime/Client 租约实现通过自动化检查，但生产 Agent 入口和完整生命周期验收仍未完成；PRD-02.3-A 保持未完成，PRD-02.3-B 不启动，main 不更新。
+因此，CI #478 证明方案 A 的应用层 AgentRuntime 已覆盖固定路由、工具、流式与并发取消的首轮端到端路径，但 CLI/Worker 接线、持久化 Route/Gateway 和生产生命周期压力验收仍未完成；PRD-02.3-A 保持未完成，PRD-02.3-B 不启动，main 不更新。
 #### 12.9.4 决策与实施顺序
 
 1. 先补齐两种方案的 Bot 边界测试与资源所有权测试，不实现完整 HTTP Adapter。
