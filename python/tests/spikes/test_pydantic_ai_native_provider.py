@@ -28,6 +28,7 @@ from providers.credentials import ProviderCredentials
 from providers.routing import ModelRoute, ModelRouter
 from bot.integrations.pydantic_ai_runtime import ProviderRuntime
 from bot.application.agent_runtime import ActiveAgentOperationsError, AgentRuntime
+from bot.application import BotApplication
 from providers.errors import ActiveProviderLeasesError, ProviderRuntimeClosedError
 
 
@@ -903,6 +904,51 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                     pass
 
         self.assertEqual(server.request_count, 1)
+
+
+    async def test_bot_application_bootstrap_shutdown_is_graceful(self) -> None:
+        server = self.make_server("application-bootstrap-response")
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            repository = ConfigRepository(
+                config_path=Path(temporary_directory) / "config",
+                cache_path=Path(temporary_directory) / "cache",
+            )
+            profile = ProviderProfile(
+                name="application-bootstrap-profile",
+                protocol=ProviderProtocol.OPENAI_CHAT,
+                base_url=server.base_url,
+                models=[ModelMeta(model_id="mock-model")],
+                default_model_id="mock-model",
+            )
+            repository.save_profile(
+                profile,
+                credentials=ProviderCredentials(
+                    api_key="sk-application-bootstrap",
+                    headers={"X-Bot-Profile": "application-bootstrap"},
+                ),
+            )
+            route = repository.save_route(ModelRoute(profile_id=profile.id))
+            application = BotApplication(repository=repository)
+
+            session = await application.open_session(route.id)
+            with self.assertRaises(ActiveProviderLeasesError):
+                await application.aclose()
+
+            # Shutdown must block new sessions without cancelling existing work.
+            with self.assertRaises(ProviderRuntimeClosedError):
+                await application.open_session(route.id)
+
+            result = await session.run("existing-session-remains-usable")
+            self.assertEqual(
+                result.output,
+                "application-bootstrap-response",
+            )
+
+            await session.aclose()
+            await application.aclose()
+            with self.assertRaises(ProviderRuntimeClosedError):
+                await application.open_session(route.id)
 
 
 if __name__ == "__main__":
