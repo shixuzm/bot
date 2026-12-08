@@ -13,7 +13,7 @@ PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正�
 | 子项 | 当前状态 | 下一步验收重点 |
 | --- | --- | --- |
 | PRD-02.1 内部契约 | 契约字段、默认值、流事件、凭据安全及依赖边界审查完成；对应 CI 全部通过 | 内部静态契约可进入验收；PydanticAI Agent/Provider/HTTP Client 的实际生命周期行为留在 02.3-A Spike 验证，不提前锁定强制 close/aclose API |
-| 本地 Profile/凭据存储 | 原子持久性、事务恢复、线程/多进程并发、失败关闭和口令加密密钥备份/恢复均已实现并通过 CI | 继续完成密钥轮换；外部 CredentialBackend 与 Profile 元数据的崩溃级跨资源恢复仍是明确限制；缓存隔离和迁移审查待完成 |
+| 本地 Profile/凭据存储 | 原子持久性、事务恢复、线程/多进程并发、失败关闭、口令加密密钥备份/恢复及崩溃可恢复密钥轮换均已实现并通过 CI | 外部 CredentialBackend 与 Profile 元数据的崩溃级跨资源恢复仍是明确限制；缓存隔离和迁移审查待完成 |
 | PRD-02.2 Adapter Registry | 未实现 | 按协议标识注册/查找 Adapter；明确重复注册、未知协议、并发访问与注册生命周期，再实现 Mock 测试 |
 | PRD-02.3-A 集成 Spike（决策门） | 未实现 | 对照 PydanticAI 原生 OpenAI-compatible Model/Provider 与 Bot 自有契约桥接；两个独立 Mock 服务端验证工具调用、流式、Usage、取消、错误、凭据与资源生命周期；形成唯一主路径 ADR |
 | PRD-02.3-B OpenAI Chat Adapter | 未实现 | Spike 通过后实现内置 Provider 与可选 Gateway 的最小请求/响应、SSE、超时/取消/错误映射；同协议复用 Adapter，不重复解析实现 |
@@ -697,7 +697,8 @@ Provider 返回的 Token 用量必须区分“未提供”与“明确为零”�
 
 - `EncryptedFileCredentialBackend` 必须使用与数据文件绑定的 sidecar lock 文件，在锁内完成读取、修改、原子写入的完整 read-modify-write 周期；锁必须由操作系统文件锁实现，以便多个实例和多个进程共享同一互斥边界。
 - `get_secret`、`set_secret`、`delete_secret` 均使用同一把后端锁。只锁 `_write` 不足以防止两个调用先读取同一旧版本、再依次覆盖对方更新。
-- `ConfigRepository` 可继续先持有 Profile 仓库锁，再调用文件凭据后端锁；锁顺序固定为 Profile lock → CredentialBackend lock。后端不得回调仓库操作，避免锁反转。
+- `ConfigRepository` 的默认文件后端锁范围同时持有 Profile 仓库锁与凭据 sidecar 锁；锁顺序固定为 Profile lock → CredentialBackend lock。内置后端的嵌套锁调用使用线程级重入计数，避免 `get_credentials()` 在仓库锁范围内再次获取同一把文件锁。后端不得回调仓库操作，避免锁反转。
+- 注入的 `EncryptedFileCredentialBackend` 只有在数据文件路径和密钥文件路径均与 ConfigRepository 默认路径一致时才作为内置文件后端；若共用 `secrets.json` 却使用不同密钥文件，构造时必须拒绝，防止仓库事务覆盖外部密文。不同路径的注入后端按外部 CredentialBackend 处理。
 - 注入的自定义/第三方 `CredentialBackend` 仍保持原协议兼容。其并发安全由该后端自身负责；ConfigRepository 的仓库锁只保护同一仓库实例/同一锁文件下的仓库入口，不能替代第三方后端对其独立调用者的同步。
 - 外部凭据后端与本地 Profile JSON 是两个独立资源，现有异常回滚只能处理进程仍在运行且能捕获异常的情况。突然断电/进程被强制终止时，可能出现凭据已更新但 Profile 未提交，或 Profile 仍存在但凭据已删除。V1 不得把该路径描述为跨资源原子事务；后续如需强一致性，必须设计不泄漏明文的持久操作日志/恢复协议，或由后端提供可选事务扩展，并明确第三方后端的能力降级行为。
 - 本地加密文件后端的并发写入不改变既有 `secrets.json` 数据格式，也不改变第三方 CredentialBackend 的必需方法。
@@ -706,7 +707,8 @@ Provider 返回的 Token 用量必须区分“未提供”与“明确为零”�
 - [ ] 两个独立 `EncryptedFileCredentialBackend` 实例并发写入同一文件时，不丢失不同 key 的更新。
 - [ ] 并发读写和删除使用同一 sidecar 文件锁，不产生半写入 JSON 或 read-modify-write 覆盖。
 - [ ] 后端锁超时按明确错误向调用方传播，不静默跳过写入。
-- [ ] ConfigRepository 与内置文件后端的锁顺序固定，不发生自锁/死锁。
+- [ ] ConfigRepository 与内置文件后端的锁顺序固定，不发生自锁/死锁；直接后端写入不能绕过仓库持有的凭据锁。
+- [ ] 注入的文件后端路径与仓库路径不匹配时按外部后端处理；共享 secrets 路径但密钥路径不匹配时明确拒绝。
 - [ ] CredentialBackend Protocol 的三个既有方法签名保持不变。
 - [ ] 文档明确外部后端与 Profile 元数据当前不具备进程崩溃级跨资源原子性；不得把异常回滚等同于崩溃恢复。
 - [ ] 对第三方后端不增加强制方法，外部并发/事务能力以其实现契约为准。
@@ -750,11 +752,11 @@ Provider 返回的 Token 用量必须区分“未提供”与“明确为零”�
 - 第三方 CredentialBackend 的密钥轮换由该后端自身定义；不增加 Protocol 的必需方法。
 
 验收要求：
-- [ ] 轮换成功后 API Key、Header 等所有凭据均可读取，密文已使用新密钥。
-- [ ] 任一旧密文损坏时轮换拒绝开始，原密钥和 secrets 文件保持不变。
-- [ ] 在日志持久化后、Profile 写入后、secrets 写入后、密钥替换后、日志清理前模拟中断，重启恢复均可完成且不丢失凭据。
-- [ ] 轮换日志不含原始密钥或凭据明文，旧/新密钥材料仅以交叉加密形式存在。
-- [ ] 当前密钥指纹与日志不匹配时失败关闭，不覆盖文件、不清理日志。
-- [ ] 轮换恢复重复执行幂等；完成后事务日志清除。
-- [ ] 轮换完成后旧密钥备份不能恢复到新密文数据；新备份可恢复。
-- [ ] 第三方 CredentialBackend Protocol 保持三个既有方法签名不变。
+- [x] 轮换成功后 API Key、Header 等所有凭据均可读取，密文已使用新密钥。
+- [x] 任一旧密文损坏时轮换拒绝开始，原密钥和 secrets 文件保持不变。
+- [x] 在日志持久化后、Profile 写入后、secrets 写入后、密钥替换后、日志清理前模拟中断，重启恢复均可完成且不丢失凭据。
+- [x] 轮换日志不含原始密钥或凭据明文，旧/新密钥材料仅以交叉加密形式存在。
+- [x] 当前密钥指纹与日志不匹配时失败关闭，不覆盖文件、不清理日志。
+- [x] 轮换恢复重复执行幂等；完成后事务日志清除。
+- [x] 轮换完成后旧密钥备份不能恢复到新密文数据；新备份可恢复。
+- [x] 第三方 CredentialBackend Protocol 保持三个既有方法签名不变。
