@@ -193,6 +193,34 @@ class SecureStore:
             temp_path.unlink(missing_ok=True)
             fsync_directory(self.key_file.parent)
 
+    def replace_key_atomically(self, expected_key: bytes, new_key: bytes) -> None:
+        """Replace the current key only if it still matches the expected old key."""
+        try:
+            Fernet(expected_key)
+            Fernet(new_key)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("密钥轮换材料无效") from exc
+        ensure_directory(self.key_file.parent, DIR_MODE)
+        fd, name = tempfile.mkstemp(
+            dir=self.key_file.parent, prefix=self.key_file.name + ".", suffix=".tmp"
+        )
+        temp_path = Path(name)
+        try:
+            if os.name != "nt":
+                os.fchmod(fd, FILE_MODE)
+            with os.fdopen(fd, "wb") as file:
+                file.write(new_key)
+                file.flush()
+                os.fsync(file.fileno())
+            current_key = self.key_file.read_bytes()
+            if current_key != expected_key:
+                raise RuntimeError("本地密钥在轮换期间发生变化；拒绝覆盖")
+            os.replace(temp_path, self.key_file)
+            fsync_directory(self.key_file.parent)
+        finally:
+            temp_path.unlink(missing_ok=True)
+            fsync_directory(self.key_file.parent)
+
     @staticmethod
     def _decrypt_with_key(token: str, key: bytes) -> str:
         try:
