@@ -1,6 +1,6 @@
 # Bot — 本地多 Provider AI Agent
 
-当前仓库处于 Python 内核开发阶段。`main` 保持稳定主线，`testing` 专用于验证；测试分支已完成 PRD-02.2 不可变 Adapter Registry，并按 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Provider 作为唯一 Agent 模型执行路径。CI #441 已通过 Profile/凭据/Key 轮换与撤销/固定目标快照子集测试，但生产 ModelRouter、ResolvedModel、ProviderRuntime 和共享 Client 生命周期仍未实现，PRD-02 整体尚未验收。任务审查闸门、Worker 分发、内部协作、结果汇聚和桌面应用尚未实现。
+当前仓库处于 Python 内核开发阶段。`main` 保持稳定主线，`testing` 专用于验证；测试分支已完成 PRD-02.2 不可变 Adapter Registry，并按 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Provider 作为唯一 Agent 模型执行路径。CI #468 已通过首轮 ModelRoute/ModelRouter/ResolvedModel/ProviderRuntime、共享 Client 租约和事件循环隔离测试；生产 Agent 应用入口、持久化 Route/Gateway 目标和完整生命周期回归仍未完成，PRD-02 整体尚未验收。任务审查闸门、Worker 分发、内部协作、结果汇聚和桌面应用尚未实现。
 
 ## 文档入口
 
@@ -100,7 +100,7 @@ MCP 自检只读取工具清单，不发起真实模型请求。真实模型连�
 
 - 底层 Evolution Engine：经验记忆、诊断、改进提案、隔离实验、评估、策略版本发布与回滚已纳入 PRD-09 计划，尚无运行时代码。
 - 底层 Knowledge Engine：知识源管理、文档导入解析、SQLite/FTS 检索、可选语义检索、权限过滤和引用构建已纳入 PRD-10 计划，尚无运行时代码。
-- `testing` 已实现 Provider Registry；`main` 尚未同步该测试结果。OpenAI Chat HTTP/SSE Adapter、生产 ModelRouter/ResolvedModel、Provider Factory/Runtime 和共享 Client 生命周期仍未实现。
+- `testing` 已实现 Provider Registry、初版 ModelRoute/ModelRouter/ResolvedModel 与 PydanticAI ProviderRuntime；`main` 尚未同步这些测试结果。生产 Agent 入口、持久化 Route/Gateway 目标、OpenAI Chat HTTP/SSE 独立 Adapter、完整多 Agent/取消/关闭生命周期验收仍未完成。
 - 模型目录获取、缓存、规范化和能力解析。
 - TaskPackage、人工审查批准/驳回闸门。
 - Worker 分发、内部群聊、结果汇聚和验收报告。
@@ -115,4 +115,4 @@ MCP 自检只读取工具清单，不发起真实模型请求。真实模型连�
 
 ## 6. 开发推进
 
-阶段划分、依赖顺序、开源复用许可证边界和验收要求以 [docs/PRD.md](docs/PRD.md) 为准。`testing` 当前推进 PRD-02.3-A：方案 A 已由 [ADR-001](docs/ADR-001-pydanticai-native-provider.md) 选定，Profile/凭据/目标快照子集 CI #441 已通过；下一步完成生产 Router/Factory/ResolvedModel/ProviderRuntime 和资源生命周期验收。PRD-02.3-A 全部通过前不更新 `main`，PR-2 仍为草稿。PRD-09 Evolution Engine 与 PRD-10 Knowledge Engine 已完成架构计划，尚未实现运行时代码。
+阶段划分、依赖顺序、开源复用许可证边界和验收要求以 [docs/PRD.md](docs/PRD.md) 为准。`testing` 当前推进 PRD-02.3-A：方案 A 已由 [ADR-001](docs/ADR-001-pydanticai-native-provider.md) 选定，CI #468 已验证首轮路由解析、PydanticAI Runtime、共享 Client 租约与事件循环隔离；下一步完成生产 Agent 入口接入、Route/Gateway 持久化和完整并发/取消/关闭回归。PRD-02.3-A 全部通过前不更新 `main`，PR-2 仍为草稿。PRD-09 Evolution Engine 与 PRD-10 Knowledge Engine 已完成架构计划，尚未实现运行时代码。
