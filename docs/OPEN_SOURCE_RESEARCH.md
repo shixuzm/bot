@@ -611,9 +611,9 @@ Agent Autoloop 的安全说明明确区分规则提示与实际权限边界：`a
 11. **命令回执语义必须清晰。** 持久化 ACK 代表命令意图已被接收/提交，不代表 Provider、检查点或 Git 等外部效果已完成；Bot 应分别暴露 CommandReceipt、Effect 状态和最终 Task/Attempt 状态。
 12. **实现参考不等于依赖。** T3 使用 TypeScript/Effect/SQLite 等自身技术栈；Bot 只吸收事务边界、幂等键、Outbox、租约、回放和状态机不变量，继续以 Python 自有契约实现。
 
-9. **Provider 能力与实例隔离。** T3 的 Provider 专项要求只声明上游真实支持的能力，不伪造 rollback/steering/approval 等行为；账户、会话、目录和凭据按 Provider 实例隔离，不能只按 Driver 类型共享状态。
-10. **协议回放优先于猜测。** 使用真实脱敏 transcript 回放真实 Adapter、Orchestrator 与 Projection；手写协议帧只适合纯逻辑和异常边界测试。健康探测不得意外启动会话、Hook、MCP Server 或登录流程。
-11. **客户端同步正确性。** 单一 Connection Supervisor 管理重试；连接状态和订阅同步状态分离；cursor 仅在事件成功应用后推进；重连不自动重放写操作；不完整快照中缺失的行不能直接推断为删除。
+13. **Provider 能力与实例隔离。** T3 的 Provider 专项要求只声明上游真实支持的能力，不伪造 rollback/steering/approval 等行为；账户、会话、目录和凭据按 Provider 实例隔离，不能只按 Driver 类型共享状态。
+14. **协议回放优先于猜测。** 使用真实脱敏 transcript 回放真实 Adapter、Orchestrator 与 Projection；手写协议帧只适合纯逻辑和异常边界测试。健康探测不得意外启动会话、Hook、MCP Server 或登录流程。
+15. **客户端同步正确性。** 单一 Connection Supervisor 管理重试；连接状态和订阅同步状态分离；cursor 仅在事件成功应用后推进；重连不自动重放写操作；不完整快照中缺失的行不能直接推断为删除。
 
 对 Bot 的采用：
 - PRD-00：固定“内核/服务端拥有任务事实与执行权，客户端只展示和提交命令”的边界。
