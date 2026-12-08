@@ -554,3 +554,52 @@ Bot 的并发任务默认相互独立。**取消、失败或超时只影响被�
 
 本节不禁止用户明确要求的“取消全部”或明确配置的自动取消；它禁止的是没有授权、没有策略或没有明确目标的隐式级联取消。
 
+## 12.17 T3 Code 与受约束 UI 架构补充（2026-12-08）
+
+本节吸收 T3 Code、Arco Design、Kosmos Arco 的架构经验；详细来源、适用性和不采用项见 [OPEN_SOURCE_RESEARCH.md 第 11 节](OPEN_SOURCE_RESEARCH.md)。
+
+### 12.17.1 执行权归属与客户端边界
+
+- Bot 内核/执行服务是 Task、Run、Attempt、Approval、Policy、Artifact 和 Worker 状态的权威所有者。桌面、Web 或未来移动端只能通过版本化 Application API/RPC 提交命令、订阅状态和展示结果。
+- 任务执行、工具进程、工作区文件、Provider/Agent Runtime 进程和 Git 操作必须发生在明确拥有该工作区的执行环境；客户端本地状态不能替代服务端事实。
+- 连接认证不等于方法授权。每个命令都必须检查 Principal、资源范围、Policy、Approval 和当前任务版本；订阅也必须按资源权限过滤。
+- 客户端断线、切换设备或 UI 进程退出不得隐式取消仍被授权运行的独立任务；遵循本节 12.16 的显式取消策略。
+
+### 12.17.2 事务事件、Outbox 与副作用
+
+- 状态机命令决策应尽量纯函数化：输入当前持久状态与命令，输出事件/拒绝原因；决策阶段不执行网络、文件、进程或 Git I/O。
+- Event、Projection、Command Receipt 和 Outbox Intent 应在同一数据库事务提交。事务提交后由独立 Effect Worker 执行外部副作用，再将结果作为新命令/事件写回。
+- 命令 ACK 只表示意图已持久化；副作用是否成功必须由独立状态确认。Outbox 消费应有幂等键、重试上限、过期/撤销检查和结果未知状态。
+- 事件日志若采用有限保留窗口，必须另外保证当前投影、检查点、审计和升级解码兼容；不得假设有限事件日志可以从零重建全部历史。
+
+### 12.17.3 工作区、检查点与执行完成
+
+- 任务/会话可选择独立工作区后端；工作区隔离、Git worktree、容器和 OS 进程沙箱是不同层级，必须分别声明保证。
+- 检查点不应为了保存状态自动污染用户当前分支；可评估隐藏 Git refs、内容快照或文件级 Manifest。
+- Agent Turn 结束、检查点提交、Diff 计算、Artifact 验证和 Git 同步分别记录状态，不以其中一个阶段替代其他阶段。
+- 回滚前必须确认文件工作区和 Agent 对话状态可共同回滚；若 Runtime 不支持会话回滚，必须在修改文件前拒绝或采用明确的新会话恢复流程。
+- 本项目仓库开发仍遵守 main + testing 分支政策；Bot 运行时工作区能力不得被解释为授权本项目自动创建额外 Git 分支。
+
+### 12.17.4 Agent Runtime 与模型 Provider 协议分离
+
+- Model Provider Adapter 处理模型请求/响应/流式协议；Agent Runtime Adapter 管理完整 Agent 进程/会话/工具执行。二者是不同扩展点。
+- ACP 可作为未来 Agent Runtime Adapter 的候选标准；ACP 版本协商、Agent 安装来源、命令参数、进程权限和生命周期必须独立审查。
+- ACP 连接成功不能授予文件、网络、终端或凭据权限；所有能力仍由 Bot Policy/Approval 决定。
+- 当前 V1 不因 T3 支持 ACP 而新增 ACP Runtime 依赖；先完成现有 Provider 与 Agent 主路径。
+
+### 12.17.5 UI 设计系统与受约束生成式 UI
+
+- 桌面 UI 建立 Bot 自有 Design Tokens、语义组件、主题、可访问性和响应式布局规则；Arco Design 作为候选设计体系参考，不在未完成 PRD-07.1 Spike 前锁定 React/Vue 或增加依赖。
+- 未来若支持 Agent 生成 UI，必须通过版本化 Block Registry：每个 Block 声明稳定类型、Schema、用途、适配规则、示例和安全 Renderer。
+- 同一 Registry 可生成运行时校验、JSON Schema、Agent 可用组件词汇、文档和渲染映射，避免提示词与实际组件能力漂移。
+- Agent 只能组合已注册组件并绑定经过 Application API 授权的数据；禁止任意脚本、HTML、CSS、动态模块加载或越权工具调用。
+- 未知组件/Schema 版本/动作权限必须安全拒绝或退化为文本；UI Block 不能成为授权或可信数据来源。
+
+验收补充：
+- [ ] UI 客户端不能直接修改权威任务状态、读取凭据或绕过执行端 Policy。
+- [ ] 数据库事务失败时不会出现“状态已提交但 Outbox 丢失”的双写不一致。
+- [ ] Outbox 重复投递、进程崩溃、结果未知和重试上限均有测试。
+- [ ] Agent Turn 与检查点/Artifact 后处理分别可观察、可恢复。
+- [ ] 工作区回滚与 Agent 会话回滚不一致时不会静默破坏任务上下文。
+- [ ] ACP 与模型 Provider Adapter 不共享错误的协议抽象。
+- [ ] UI Block 的 Schema、权限、Renderer 和适配行为有测试；任意代码不能被模型直接执行。
