@@ -319,6 +319,49 @@ class ConfigRepositoryTests(unittest.TestCase):
         self.assertEqual(self.repo.get_credentials(item.id).api_key, credentials.api_key)
         self.assertEqual(self.repo.get_credentials(item.id).headers, credentials.headers)
 
+    def test_key_rotation_recovers_after_journal_or_profile_only_writes(self):
+        for failing_path_name in ("profiles", "secrets"):
+            with self.subTest(failing_path=failing_path_name):
+                root = Path(self.temp.name) / failing_path_name
+                repo = ConfigRepository(
+                    config_path=root / "config",
+                    cache_path=root / "cache",
+                )
+                item = profile(f"rotation-{failing_path_name}-partial")
+                credentials = ProviderCredentials(api_key=f"recover-{failing_path_name}")
+                repo.save_profile(item, credentials=credentials)
+                old_key = repo.secure_store.key_file.read_bytes()
+                target = (
+                    repo.profiles_file
+                    if failing_path_name == "profiles"
+                    else repo.secrets_file
+                )
+                original_write = repo._write_json
+                failed = {"value": False}
+
+                def fail_target_once(path, data):
+                    if path == target and not failed["value"]:
+                        failed["value"] = True
+                        raise OSError(f"simulated crash before {failing_path_name} write")
+                    return original_write(path, data)
+
+                repo._write_json = fail_target_once
+                try:
+                    with self.assertRaisesRegex(OSError, "simulated crash"):
+                        repo.rotate_encryption_key()
+                finally:
+                    repo._write_json = original_write
+
+                self.assertTrue(repo.journal_file.exists())
+                self.assertEqual(repo.secure_store.key_file.read_bytes(), old_key)
+                journal_bytes = repo.journal_file.read_bytes()
+                self.assertNotIn(old_key, journal_bytes)
+                self.assertNotIn(credentials.api_key.encode("utf-8"), journal_bytes)
+
+                self.assertEqual(repo.get_credentials(item.id).api_key, credentials.api_key)
+                self.assertNotEqual(repo.secure_store.key_file.read_bytes(), old_key)
+                self.assertFalse(repo.journal_file.exists())
+
     def test_key_rotation_recovers_if_interrupted_before_key_replacement(self):
         item = profile("rotation-before-key")
         credentials = ProviderCredentials(api_key="recover-before-key")
