@@ -12,7 +12,7 @@ PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正�
 
 | 子项 | 当前状态 | 下一步验收重点 |
 | --- | --- | --- |
-| PRD-02.1 内部契约 | 基础代码存在；CI 已运行 Provider 契约边界自检 | 对照本文件第 5 节逐项审查类型、默认值、流终态、取消语义、敏感字段序列化和兼容性；通过后才能关闭 02.1 |
+| PRD-02.1 内部契约 | 契约字段、默认值、流事件、凭据安全及依赖边界审查完成；对应 CI 全部通过 | 内部静态契约可进入验收；PydanticAI Agent/Provider/HTTP Client 的实际生命周期行为留在 02.3-A Spike 验证，不提前锁定强制 close/aclose API |
 | 本地 Profile/凭据存储 | SecureStore、EncryptedFileCredentialBackend、ConfigRepository 已存在；有单元测试和自检 | 单独完成密钥权限/丢失、损坏文件、并发写入、事务恢复、缓存隔离、凭据日志泄漏和数据迁移审查 |
 | PRD-02.2 Adapter Registry | 未实现 | 按协议标识注册/查找 Adapter；明确重复注册、未知协议、并发访问与注册生命周期，再实现 Mock 测试 |
 | PRD-02.3-A 集成 Spike（决策门） | 未实现 | 对照 PydanticAI 原生 OpenAI-compatible Model/Provider 与 Bot 自有契约桥接；两个独立 Mock 服务端验证工具调用、流式、Usage、取消、错误、凭据与资源生命周期；形成唯一主路径 ADR |
@@ -157,7 +157,7 @@ PRD-02 完成后应具备：
 
 本切片先执行 02.3-A Spike 决策门，再执行 02.3-B Adapter。Spike 未通过前不得开始完整 HTTP/SSE Adapter，也不得并行维护两套 Agent 模型调用主路径。
 
-**02.3-A Spike：** 对照 PydanticAI 原生 OpenAI-compatible Model/Provider 与 Bot 自有契约桥接路径；至少两个独立 Mock 服务端覆盖普通请求、工具调用及续答、流式文本/工具调用、Usage、正常终态、错误、断流、超时、取消、自定义 Header、凭据脱敏、并发和资源关闭。输出唯一主路径 ADR、依赖/API 兼容结论和迁移影响。
+**02.3-A Spike：** 对照 PydanticAI 原生 OpenAI-compatible Model/Provider 与 Bot 自有契约桥接路径；至少两个独立 Mock 服务端覆盖普通请求、工具调用及续答、流式文本/工具调用、Usage、正常终态、错误、断流、超时、取消、自定义 Header、凭据脱敏、并发和资源关闭。输出唯一主路径 ADR、依赖/API 兼容结论和迁移影响。 当前 `python/src/hello_agent.py` 的裸 OpenAI SDK 客户端仅为临时自检骨架，不得作为第二条正式模型调用路径；Spike 通过后应迁移到确定的 PydanticAI 主路径或删除。
 
 **02.3-B Adapter：** 首期唯一正式实现 OpenAI Chat Completions 兼容协议；支持普通请求、流式响应、自定义 Base URL、API Key、自定义 Header、模型 ID、超时和错误映射。Provider 与 Gateway 使用相同协议时复用 Adapter/传输基础设施；只有协议行为确有差异才拆分 Adapter，不因目标身份不同而复制解析逻辑。
 
