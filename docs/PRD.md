@@ -384,7 +384,7 @@ PRD-05 与 PRD-06 在 PRD-04 契约稳定后可并行，但 PRD-06 不依赖群�
 | 项目 | 已确认事实 | 尚未完成 / 限制 |
 | --- | --- | --- |
 | 工程基线 | Python 包结构、依赖锁定和 CI 已建立；CI 包含单元测试、存储/Provider 边界检查、MCP 自检与 pip-audit | CI 通过不等于所有产品功能已交付 |
-| Provider 契约 | Profile/Protocol 相关领域类型、ModelRequest/Response/StreamEvent、ModelClient/ProviderAdapter 契约、凭据类型和错误类型已存在；契约自检纳入 CI | 尚无真实 HTTP/SSE Adapter、Registry、Factory、模型目录或能力解析；需完成完整契约验收 |
+| Provider 契约 | Profile/Protocol 领域类型、ModelRequest/Response/StreamEvent、ModelClient/ProviderAdapter 契约、凭据类型和错误类型已存在；不可变 AdapterRegistry 已实现，重复注册/未知协议/并发只读测试及 CI 通过 | 尚无真实 HTTP/SSE Adapter、PydanticAI 执行路径、Factory、模型目录或能力解析；Provider 阶段仍未整体验收 |
 | 本地凭据 | Fernet 加密存储、CredentialBackend、ConfigRepository、并发保护、备份/恢复和可恢复密钥轮换已实现，相关安全专项近期 CI 通过 | PRD-02 整体仍未验收；外部 CredentialBackend 与 Profile 元数据的崩溃级跨资源恢复、缓存隔离和迁移审查仍需完成 |
 | MCP | 进程内 MCP 工具链路自检已纳入 CI | 当前自检不调用真实模型；真实模型工具调用仍未验证 |
 | 开源与许可证 | 开源调研记录已更新；本轮调研未新增运行时依赖或复制源码 | 第三方许可证清单已由 CI 生成并保存为构建产物；人工核对许可证文本、NOTICE 和再分发义务尚未完成 |
