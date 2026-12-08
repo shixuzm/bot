@@ -1,9 +1,11 @@
+import hashlib
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
@@ -283,6 +285,101 @@ class ConfigRepositoryTests(unittest.TestCase):
             )
         self.assertFalse(self.repo.secure_store.key_file.exists())
         self.assertEqual(self.repo.secrets_file.read_bytes(), original_ciphertext)
+
+    def test_key_rotation_reencrypts_credentials_and_rejects_stale_backup(self):
+        item = profile("rotation")
+        credentials = ProviderCredentials(
+            api_key="rotation-api-secret",
+            headers={"X-Rotation": "rotation-header-secret"},
+        )
+        self.repo.save_profile(item, credentials=credentials)
+        old_key = self.repo.secure_store.key_file.read_bytes()
+        old_backup = Path(self.temp.name) / "old-key.backup.json"
+        new_backup = Path(self.temp.name) / "new-key.backup.json"
+        passphrase = "correct horse battery staple"
+        self.repo.backup_encryption_key(old_backup, passphrase)
+
+        new_key_id = self.repo.rotate_encryption_key()
+        new_key = self.repo.secure_store.key_file.read_bytes()
+        self.assertNotEqual(new_key, old_key)
+        self.assertEqual(hashlib.sha256(new_key).hexdigest(), new_key_id)
+        self.assertEqual(self.repo.get_credentials(item.id).api_key, credentials.api_key)
+        self.assertEqual(self.repo.get_credentials(item.id).headers, credentials.headers)
+        self.assertFalse(self.repo.journal_file.exists())
+        self.repo.backup_encryption_key(new_backup, passphrase)
+
+        ciphertext_after_rotation = self.repo.secrets_file.read_bytes()
+        self.repo.secure_store.key_file.unlink()
+        with self.assertRaisesRegex(ValueError, "候选密钥无法解开"):
+            self.repo.restore_encryption_key_backup(old_backup, passphrase)
+        self.assertFalse(self.repo.secure_store.key_file.exists())
+        self.assertEqual(self.repo.secrets_file.read_bytes(), ciphertext_after_rotation)
+
+        self.repo.restore_encryption_key_backup(new_backup, passphrase)
+        self.assertEqual(self.repo.get_credentials(item.id).api_key, credentials.api_key)
+        self.assertEqual(self.repo.get_credentials(item.id).headers, credentials.headers)
+
+    def test_key_rotation_recovers_if_interrupted_before_key_replacement(self):
+        item = profile("rotation-before-key")
+        credentials = ProviderCredentials(api_key="recover-before-key")
+        self.repo.save_profile(item, credentials=credentials)
+        old_key = self.repo.secure_store.key_file.read_bytes()
+        original_replace = self.repo.secure_store.replace_key_atomically
+
+        def fail_replace(*args, **kwargs):
+            raise OSError("simulated crash before key replacement")
+
+        self.repo.secure_store.replace_key_atomically = fail_replace
+        try:
+            with self.assertRaisesRegex(OSError, "simulated crash"):
+                self.repo.rotate_encryption_key()
+        finally:
+            self.repo.secure_store.replace_key_atomically = original_replace
+
+        self.assertEqual(self.repo.secure_store.key_file.read_bytes(), old_key)
+        self.assertTrue(self.repo.journal_file.exists())
+        self.assertEqual(self.repo.get_credentials(item.id).api_key, credentials.api_key)
+        self.assertNotEqual(self.repo.secure_store.key_file.read_bytes(), old_key)
+        self.assertFalse(self.repo.journal_file.exists())
+
+    def test_key_rotation_recovers_if_interrupted_after_key_replacement(self):
+        item = profile("rotation-after-key")
+        credentials = ProviderCredentials(api_key="recover-after-key")
+        self.repo.save_profile(item, credentials=credentials)
+        old_key = self.repo.secure_store.key_file.read_bytes()
+        original_unlink = Path.unlink
+        failed = {"value": False}
+
+        def fail_journal_cleanup(path, *args, **kwargs):
+            if path == self.repo.journal_file and not failed["value"]:
+                failed["value"] = True
+                raise OSError("simulated crash before journal cleanup")
+            return original_unlink(path, *args, **kwargs)
+
+        with patch.object(Path, "unlink", new=fail_journal_cleanup):
+            with self.assertRaisesRegex(OSError, "simulated crash"):
+                self.repo.rotate_encryption_key()
+
+        self.assertNotEqual(self.repo.secure_store.key_file.read_bytes(), old_key)
+        self.assertTrue(self.repo.journal_file.exists())
+        self.assertEqual(self.repo.get_credentials(item.id).api_key, credentials.api_key)
+        self.assertFalse(self.repo.journal_file.exists())
+
+    def test_key_rotation_rejects_corrupt_ciphertext_without_changing_key(self):
+        item = profile("rotation-corrupt")
+        self.repo.save_profile(item, credentials=ProviderCredentials(api_key="original-secret"))
+        old_key = self.repo.secure_store.key_file.read_bytes()
+        secrets = json.loads(self.repo.secrets_file.read_text(encoding="utf-8"))
+        secrets[item.id]["api_key"] = "not-a-valid-fernet-token"
+        self.repo._write_json(self.repo.secrets_file, secrets)
+        corrupted = self.repo.secrets_file.read_bytes()
+
+        with self.assertRaises(ValueError):
+            self.repo.rotate_encryption_key()
+
+        self.assertEqual(self.repo.secure_store.key_file.read_bytes(), old_key)
+        self.assertEqual(self.repo.secrets_file.read_bytes(), corrupted)
+        self.assertFalse(self.repo.journal_file.exists())
 
     def test_missing_encryption_key_never_creates_replacement_or_overwrites_ciphertext(self):
         original = profile("original")
