@@ -231,20 +231,21 @@ class MockChatServer:
             # A small write can succeed after peer closure because bytes may still fit
             # in the TCP send buffer. Keep writing bounded large chunks so a leaked
             # response stream becomes observable as a broken pipe/reset.
-            encoded.extend(
-                f"data: {json.dumps({
-                    'id': 'chatcmpl-stream',
-                    'object': 'chat.completion.chunk',
-                    'created': 1_700_000_000,
-                    'model': 'mock-model',
-                    'choices': [{
-                        'index': 0,
-                        'delta': {'content': 'x' * 65536},
-                        'finish_reason': None,
-                    }],
-                })}\n\n".encode("utf-8")
-                for _ in range(128)
-            )
+            probe_event = {
+                "id": "chatcmpl-stream",
+                "object": "chat.completion.chunk",
+                "created": 1_700_000_000,
+                "model": "mock-model",
+                "choices": [
+                    {
+                        "index": 0,
+                        "delta": {"content": "x" * 65536},
+                        "finish_reason": None,
+                    }
+                ],
+            }
+            probe_chunk = f"data: {json.dumps(probe_event)}\\n\\n".encode("utf-8")
+            encoded.extend(probe_chunk for _ in range(128))
         encoded.append(b"data: [DONE]\n\n")
         body_length = sum(len(item) for item in encoded)
 
