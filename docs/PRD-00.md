@@ -382,3 +382,67 @@ Bot 增加核心级 **Knowledge Engine（知识库引擎）**，与 Evolution En
 9. **接口兼容：** Parser、Retriever、EmbeddingBackend 和 Repository 使用独立可替换契约；不要求既有 Provider 或 CredentialBackend 增加新的必需方法。
 10. **阶段状态：** PRD-10 目前仅完成架构与计划定义，尚未实现文档导入、索引、检索或 Agent 集成，不得对外宣称知识库功能已交付。
 
+## 12.14 跨模块权威数据、安全身份与事件契约（2026-12-08）
+
+本节定义跨 PRD 的唯一责任归属，防止每个专项重复实现身份、权限、审批、Artifact 和事件事实。它是架构约束，不代表相关运行时代码已经实现。
+
+### 12.14.1 权威数据归属
+
+| 领域对象/事实 | 唯一权威归属 | 其他模块允许的行为 |
+| --- | --- | --- |
+| TaskPackage、TaskPackageVersion、ReviewDecision、Approval、Task 生命周期 | PRD-03 Task Domain | PRD-04/05/06/08/09/10 通过公开 API 读取或提交受控命令；不得复制一套任务状态机 |
+| Worker Assignment、Step、工具执行、RunAttempt 执行回执 | PRD-04 Execution Domain；任务级状态变更回写 PRD-03 | PRD-05 只引用执行身份/状态；PRD-06 消费不可变执行结果；PRD-08 作为远程执行 Adapter 回传 |
+| TaskEvent 与任务状态迁移 | PRD-03 事件/状态事务边界 | 其他域通过命令/事件接口追加事实，不得直接改写 Task 表或伪造事件 |
+| AgentMessage、Channel、Delivery、Receipt、Claim | PRD-05 Collaboration Domain | 消息可引用任务/执行/Artifact ID；不得成为任务状态、审批或结果验收的事实源 |
+| Artifact 内容、元数据、Evidence、ResultSubmission、AggregationSnapshot、FinalReport | PRD-06 Artifact & Result Domain | PRD-04/08 通过受控暂存/提交接口上传；PRD-05/07/09/10 只按权限引用，不维护第二份权威内容 |
+| Remote Node Identity、配对、租约、撤销和远程传输记录 | PRD-08 Remote Execution Domain | 节点身份映射到统一 Principal；不得取代本地 Task/Approval/Artifact 权威域 |
+| Experience、ImprovementProposal、Experiment、StrategyVersion | PRD-09 Evolution Domain | 只引用来源事实和证据；不能修改原始任务、消息或结果记录 |
+| KnowledgeSource、DocumentVersion、Chunk、Collection、RetrievalRecord | PRD-10 Knowledge Domain | 通过明确授权导入/引用；知识内容不授予权限，不覆盖原始领域事实 |
+| UI 状态、搜索索引、缓存和统计投影 | 对应权威域之外的派生数据 | 可重建、可失效；不得反向成为业务事实源 |
+
+**边界规则：** 一个事实只能有一个权威写入方。跨域事务优先使用同一数据库事务；无法同事务时使用 Outbox/Inbox 或可恢复 Saga，明确中间状态、幂等键、补偿和人工核验。禁止“先显示成功再补写事实”的乐观提交。
+
+### 12.14.2 统一 Principal 与身份生命周期
+
+跨模块调用使用内核签发的 Principal，不接受请求正文自报身份。Principal 至少包含 `principal_id`、`principal_type`、`issuer`、`status`、`scope` 和创建/撤销元数据。类型至少区分 `local_user`、`system_service`、`agent`、`worker`、`remote_node`。
+
+- V1 不建立服务端多用户账号体系。local_user 代表本机受信任应用会话中的操作者；本地 IPC/进程边界必须验证调用方，不能把任意本机客户端自动视为可信用户。
+- agent Principal 绑定 Agent Runtime 实例及其会话/Run；worker Principal 绑定 WorkerAssignment、Run/Attempt 和生命周期。
+- remote_node Principal 由 PRD-08 的显式配对、密钥/证书和撤销流程建立；不能由远程节点自行声明。
+- 身份失效、撤销或所属任务/Attempt 结束后，相关会话、消息、能力授权和租约按策略失效；撤销必须阻止新操作。
+
+### 12.14.3 统一 Policy、Approval 与能力委托
+
+Policy 是内核统一授权决策接口，不由 Agent、Worker、UI、消息或远程节点各自实现一套互不一致的规则。所有敏感动作默认拒绝，至少核验主体、动作、资源、任务/版本、目标范围、当前状态和策略版本。
+
+- PolicyDecision 至少记录 decision_id、subject、action、resource、context_digest、policy_version、allow/deny、reason_code、obligations 和时间。
+- Approval 是对特定动作的额外人工授权，不等同于 Policy allow；执行端必须同时验证当前 Policy 和有效 Approval。
+- Approval 绑定操作者 Principal、TaskPackageVersion/content digest、动作与目标资源摘要、授权主体/执行范围、策略版本、有效期和一次性 nonce。影响授权的任何变化都使其失效。
+- 向 Agent/Worker/remote_node 委托能力时使用范围受限、短时效、可撤销的 Capability Grant；委托不能扩大原主体权限，也不能转授未授予的能力。
+- 执行前及关键副作用发生前重新授权；不能只在任务创建时做一次检查。拒绝、撤销和策略变化必须可审计。
+
+PRD-03 定义 V1 Policy/Approval 的领域契约和本地操作者语义；PRD-04/04.5/05/08/09/10 只能调用该契约或其版本化扩展，不得绕过。新增权限维度通过兼容扩展增加，不得静默放宽默认策略。
+
+### 12.14.4 统一事件、审计与交付语义
+
+- 跨域事件至少具备 `event_id`、`schema_version`、`event_type`、`occurred_at_utc`、`principal_id`、`correlation_id`、`causation_id`、`aggregate_id` 和最小化 payload。
+- 领域事件追加写入；修正通过新事件表达，不覆盖历史。每个领域自行维护其聚合顺序，不假设跨域全局顺序。
+- 跨进程/跨网络投递按至少一次（at-least-once）设计，消费者必须幂等；不承诺 exactly-once。重复 ID 对应不同 payload 摘要必须拒绝。
+- 审计记录覆盖身份签发/撤销、Policy 决策、Approval 签发/消费/撤销、能力委托、数据导入/导出/删除、远程节点操作和策略发布。审计内容脱敏，不记录凭据或不必要的原文。
+- 时间统一存 UTC；顺序与因果使用 sequence/cursor、causation_id，不用墙上时钟推断因果。ID 对外视为不透明标识，不暴露数据库自增主键作为稳定 API。
+- 所有跨域命令和结果均需明确幂等键、超时、取消、重试条件和 OUTCOME_UNKNOWN 行为。非幂等副作用在结果未知时不得自动重放。
+
+### 12.14.5 Artifact 与数据生命周期边界
+
+PRD-06 是 V1 Artifact 内容/元数据、Evidence 和 Result 的权威管理域。Worker 与远程节点只能提交到受控暂存区，由接收端校验主体、任务授权、路径/类型/大小、内容摘要和关联版本后原子提交；未提交对象不得作为正式证据引用。其他模块只持有稳定 Artifact ID 和受控访问引用，不复制权威文件内容或自行改变其生命周期。
+
+删除必须沿来源关系清理可删除的派生数据（索引、缓存、Embedding、临时副本、预览和导出副本）；依法或为安全审计保留的最小元数据须明确范围、期限和不可恢复边界。备份/恢复必须保持跨域引用完整性，并在恢复后验证孤儿引用和半提交对象。
+
+### 12.14.6 跨专项验收门槛
+
+- 同一 Principal 在 Task、Message、Artifact、Knowledge 和 Remote Node 接口中的身份映射一致，伪造/撤销/越权测试通过。
+- 同一动作经 UI、Agent、Worker、MCP 和远程节点入口执行时得到一致 Policy 结果；客户端不能伪造 allow 或 Approval。
+- Task、Message、Delivery、Artifact、Result 跨域故障注入后无静默双写；恢复过程幂等且状态可解释。
+- Worker/Remote Worker 结果只能通过 Artifact/Result 验证入口进入汇聚；聊天消息、模型自述和未提交文件不能作为完成证据。
+- 备份恢复、删除、导入导出后，权威数据、引用、审计和派生索引边界一致。
+
