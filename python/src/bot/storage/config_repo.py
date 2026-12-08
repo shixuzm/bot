@@ -147,6 +147,36 @@ class ConfigRepository:
                         raise RuntimeError("删除 Profile 失败，且外部凭据回滚不完整；请检查凭据后端状态") from exc
                     raise
 
+    def backup_encryption_key(self, destination, passphrase):
+        """Export an encrypted backup of the local file-backend key."""
+        if not self._uses_file_backend():
+            raise ValueError("当前凭据后端不使用本地 Fernet 密钥")
+        with self._locked():
+            self._recover_transaction()
+            self.secure_store.create_encrypted_backup(destination, passphrase)
+
+    def restore_encryption_key_backup(self, source, passphrase):
+        """Restore a missing local key only after validating every stored ciphertext."""
+        if not self._uses_file_backend():
+            raise ValueError("当前凭据后端不使用本地 Fernet 密钥")
+        with self._locked():
+            self._recover_transaction()
+            if self.secure_store.key_file.exists():
+                raise FileExistsError("本地加密密钥已存在；拒绝覆盖")
+            candidate_key = self.secure_store.decode_encrypted_backup(source, passphrase)
+            secrets = self._read_json(self.secrets_file, {})
+            if not isinstance(secrets, dict):
+                raise ValueError("本地凭据文件结构损坏，拒绝恢复密钥")
+            for namespace, record in secrets.items():
+                if not isinstance(record, dict):
+                    raise ValueError("本地凭据命名空间损坏，拒绝恢复密钥")
+                for token in record.values():
+                    if not isinstance(token, str):
+                        raise ValueError("本地凭据记录格式错误，拒绝恢复密钥")
+                    if token:
+                        self.secure_store._decrypt_with_key(token, candidate_key)
+            self.secure_store.install_key(candidate_key)
+
     def get_credentials(self, profile_id) -> ProviderCredentials:
         """显式读取运行时凭据；解密失败会向调用方报告，不伪装成空凭据。"""
         with self._locked():
