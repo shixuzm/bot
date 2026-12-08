@@ -13,6 +13,7 @@ from providers.errors import (
     MissingCredentialError,
     ProviderRuntimeClosedError,
     ProviderRuntimeLoopError,
+    StaleResolvedModelError,
     UnsupportedProtocolError,
 )
 from providers.routing import ResolvedModel
@@ -20,13 +21,24 @@ from bot.integrations.pydantic_ai_runtime import ProviderRuntime
 
 
 class FakeCredentialReader:
-    def __init__(self, credentials: ProviderCredentials | None = None) -> None:
+    def __init__(
+        self,
+        credentials: ProviderCredentials | None = None,
+        profile_version: str = "2026-12-08T00:00:00+00:00",
+    ) -> None:
         self.credentials = credentials or ProviderCredentials(api_key="runtime-test-key")
+        self.profile_version = profile_version
         self.calls = 0
 
     def get_credentials(self, profile_id: str) -> ProviderCredentials:
         self.calls += 1
         return self.credentials
+
+    def get_credentials_snapshot(
+        self, profile_id: str
+    ) -> tuple[ProviderCredentials, str | None]:
+        self.calls += 1
+        return self.credentials, self.profile_version
 
 
 def resolved_model(
@@ -105,6 +117,19 @@ class ProviderRuntimeTests(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaises(ProviderRuntimeClosedError):
             await runtime.acquire(resolved_model())
+
+    async def test_stale_resolved_profile_is_rejected_before_client_creation(self) -> None:
+        reader = FakeCredentialReader(profile_version="newer-profile-version")
+        runtime = ProviderRuntime(reader)
+
+        with self.assertRaises(StaleResolvedModelError):
+            await runtime.acquire(
+                resolved_model(profile_version="older-profile-version")
+            )
+
+        self.assertEqual(runtime.active_client_count, 0)
+        self.assertEqual(runtime.active_lease_count, 0)
+        await runtime.aclose()
 
     async def test_missing_credential_fails_before_client_creation(self) -> None:
         reader = FakeCredentialReader(ProviderCredentials(api_key=""))
