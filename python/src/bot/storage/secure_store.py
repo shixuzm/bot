@@ -6,21 +6,10 @@ from pathlib import Path
 from cryptography.fernet import Fernet, InvalidToken
 
 from .paths import fernet_key_file
+from ._filesystem import ensure_directory, fsync_directory
 
 FILE_MODE = 0o600
 DIR_MODE = 0o700
-
-
-def _fsync_directory(path: Path) -> None:
-    """Persist directory-entry changes after atomic filesystem operations."""
-    if os.name == "nt":
-        return
-    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-    fd = os.open(path, flags)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
 
 
 class SecureStore:
@@ -28,9 +17,7 @@ class SecureStore:
         self.key_file = Path(key_file or fernet_key_file)
 
     def load_or_create_key(self) -> bytes:
-        self.key_file.parent.mkdir(parents=True, exist_ok=True, mode=DIR_MODE)
-        if os.name != "nt":
-            self.key_file.parent.chmod(DIR_MODE)
+        ensure_directory(self.key_file.parent, DIR_MODE)
         try:
             key = self.key_file.read_bytes()
         except FileNotFoundError:
@@ -59,7 +46,7 @@ class SecureStore:
             try:
                 # 硬链接只会在完整临时文件已关闭后出现，避免其他进程读到半成品。
                 os.link(temp_path, self.key_file)
-                _fsync_directory(self.key_file.parent)
+                fsync_directory(self.key_file.parent)
                 return key
             except FileExistsError:
                 return self.key_file.read_bytes()
