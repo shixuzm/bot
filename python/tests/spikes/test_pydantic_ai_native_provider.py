@@ -26,7 +26,7 @@ from bot.domain.models import ModelMeta, ProviderProfile, ProviderProtocol
 from bot.storage.config_repo import ConfigRepository
 from providers.credentials import ProviderCredentials
 from providers.routing import ModelRoute, ModelRouter
-from providers.runtime import ProviderRuntime
+from bot.integrations.pydantic_ai_runtime import ProviderRuntime
 
 
 class _TrackingAsyncByteStream(httpx.AsyncByteStream):
