@@ -1,4 +1,5 @@
 """本地 Profile 仓库：元数据与密文通过可恢复事务协调写入。"""
+import hashlib
 import json
 import os
 import re
@@ -7,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import portalocker
+from cryptography.fernet import Fernet, InvalidToken
 
 from bot.domain.models import ProviderProfile, utc_now
 from providers.credentials import ProviderCredentials
@@ -147,6 +149,63 @@ class ConfigRepository:
                         raise RuntimeError("删除 Profile 失败，且外部凭据回滚不完整；请检查凭据后端状态") from exc
                     raise
 
+    def rotate_encryption_key(self):
+        """Re-encrypt all local credentials under a new key using a recoverable journal."""
+        if not self._uses_file_backend():
+            raise ValueError("当前凭据后端不使用本地 Fernet 密钥")
+        with self._locked():
+            self._recover_transaction()
+            metadata = self._read_json(self.profiles_file, [])
+            secrets = self._read_json(self.secrets_file, {})
+            if not isinstance(metadata, list) or not isinstance(secrets, dict):
+                raise ValueError("本地 Profile 或凭据文件结构损坏，拒绝轮换密钥")
+            try:
+                old_key = self.secure_store.key_file.read_bytes()
+                Fernet(old_key)
+            except FileNotFoundError as exc:
+                raise ValueError("本地加密密钥缺失，无法执行密钥轮换") from exc
+            except (TypeError, ValueError) as exc:
+                raise ValueError("本地加密密钥无效，拒绝执行密钥轮换") from exc
+
+            new_key = Fernet.generate_key()
+            new_cipher = Fernet(new_key)
+            rotated_secrets = {}
+            for namespace, record in secrets.items():
+                if not isinstance(record, dict):
+                    raise ValueError("本地凭据命名空间损坏，拒绝轮换密钥")
+                rotated_record = {}
+                for name, token in record.items():
+                    if not isinstance(token, str):
+                        raise ValueError("本地凭据记录格式错误，拒绝轮换密钥")
+                    if token:
+                        plaintext = self.secure_store._decrypt_with_key(token, old_key)
+                        rotated_record[name] = new_cipher.encrypt(
+                            plaintext.encode("utf-8")
+                        ).decode("ascii")
+                    else:
+                        rotated_record[name] = token
+                rotated_secrets[namespace] = rotated_record
+
+            old_key_id = hashlib.sha256(old_key).hexdigest()
+            new_key_id = hashlib.sha256(new_key).hexdigest()
+            rotation = {
+                "version": 1,
+                "old_key_id": old_key_id,
+                "new_key_id": new_key_id,
+                "new_key_wrapped_by_old": Fernet(old_key).encrypt(new_key).decode("ascii"),
+                "old_key_wrapped_by_new": Fernet(new_key).encrypt(old_key).decode("ascii"),
+            }
+            self._write_json(
+                self.journal_file,
+                {
+                    "profiles": metadata,
+                    "secrets": rotated_secrets,
+                    "key_rotation": rotation,
+                },
+            )
+            self._recover_transaction()
+            return new_key_id
+
     def backup_encryption_key(self, destination, passphrase):
         """Export an encrypted backup of the local file-backend key."""
         if not self._uses_file_backend():
@@ -254,8 +313,68 @@ class ConfigRepository:
         journal = self._read_json(self.journal_file, {})
         if not isinstance(journal, dict) or not isinstance(journal.get("profiles"), list) or not isinstance(journal.get("secrets"), dict):
             raise ValueError("Profile 事务日志损坏，拒绝覆盖现有配置")
+        if "key_rotation" in journal:
+            self._recover_key_rotation(journal)
+            return
         self._write_json(self.profiles_file, journal["profiles"])
         self._write_json(self.secrets_file, journal["secrets"])
+        self.journal_file.unlink(missing_ok=True)
+        fsync_directory(self.journal_file.parent)
+
+    def _recover_key_rotation(self, journal):
+        rotation = journal.get("key_rotation")
+        if (
+            not isinstance(rotation, dict)
+            or rotation.get("version") != 1
+            or not isinstance(rotation.get("old_key_id"), str)
+            or not isinstance(rotation.get("new_key_id"), str)
+            or not isinstance(rotation.get("new_key_wrapped_by_old"), str)
+            or not isinstance(rotation.get("old_key_wrapped_by_new"), str)
+        ):
+            raise ValueError("密钥轮换事务日志损坏；为保护现有凭据，保留日志")
+        old_key_id = rotation["old_key_id"]
+        new_key_id = rotation["new_key_id"]
+        if len(old_key_id) != 64 or len(new_key_id) != 64:
+            raise ValueError("密钥轮换事务指纹无效；保留日志")
+        try:
+            current_key = self.secure_store.key_file.read_bytes()
+            Fernet(current_key)
+            current_key_id = hashlib.sha256(current_key).hexdigest()
+            if current_key_id == old_key_id:
+                new_key = Fernet(current_key).decrypt(
+                    rotation["new_key_wrapped_by_old"].encode("ascii")
+                )
+            elif current_key_id == new_key_id:
+                new_key = current_key
+            else:
+                raise ValueError("当前密钥与轮换事务日志不匹配")
+            if hashlib.sha256(new_key).hexdigest() != new_key_id:
+                raise ValueError("轮换事务中的新密钥指纹不匹配")
+            old_key = Fernet(new_key).decrypt(
+                rotation["old_key_wrapped_by_new"].encode("ascii")
+            )
+            if hashlib.sha256(old_key).hexdigest() != old_key_id:
+                raise ValueError("轮换事务中的旧密钥指纹不匹配")
+            if Fernet(old_key).decrypt(
+                rotation["new_key_wrapped_by_old"].encode("ascii")
+            ) != new_key:
+                raise ValueError("轮换事务中的交叉密钥校验失败")
+
+            for namespace, record in journal["secrets"].items():
+                if not isinstance(record, dict):
+                    raise ValueError("轮换事务中的凭据命名空间损坏")
+                for token in record.values():
+                    if not isinstance(token, str):
+                        raise ValueError("轮换事务中的凭据记录格式错误")
+                    if token:
+                        self.secure_store._decrypt_with_key(token, new_key)
+        except (OSError, InvalidToken, TypeError, ValueError, UnicodeError) as exc:
+            raise ValueError("密钥轮换事务无法验证；为保护现有数据，保留事务日志") from exc
+
+        self._write_json(self.profiles_file, journal["profiles"])
+        self._write_json(self.secrets_file, journal["secrets"])
+        if current_key_id != new_key_id:
+            self.secure_store.replace_key_atomically(current_key, new_key)
         self.journal_file.unlink(missing_ok=True)
         fsync_directory(self.journal_file.parent)
 
