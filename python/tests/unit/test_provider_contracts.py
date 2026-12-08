@@ -151,6 +151,14 @@ class CredentialContractTests(unittest.TestCase):
             with self.subTest(control=ord(control)), self.assertRaises(ValidationError):
                 ProviderCredentials(headers={"X-Test": f"prefix{control}suffix"})
 
+    def test_custom_authorization_header_is_rejected(self) -> None:
+        from providers.credentials import ProviderCredentials
+
+        for name in ("Authorization", "authorization", "AUTHORIZATION"):
+            with self.subTest(name=name), self.assertRaises(ValidationError) as raised:
+                ProviderCredentials(headers={name: "Bearer sk-test-secret"})
+            self.assertNotIn("sk-test-secret", str(raised.exception))
+
     def test_custom_headers_accept_normal_values(self) -> None:
         from providers.credentials import ProviderCredentials
 
