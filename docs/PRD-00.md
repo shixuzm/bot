@@ -65,7 +65,7 @@ V1 不包含：
 | 分发层 | Worker 接口、指派、状态和结果回收 | 执行后端可替换 |
 | 群聊模块 | Worker 消息契约、广播、认领和会话日志 | 属于 Bot 内部功能，不是外部 IM |
 | 汇聚层 | 结果收集、验收规则检查和报告 | 不替代 Worker 执行 |
-| 本地存储层 | 配置、凭据、缓存、会话、任务与产物元数据 | 敏感数据不得泄露到日志或版本库 |
+| 本地存储与 Snapshot Coordinator | Repository/Backend、跨领域一致性快照、恢复编排、数据迁移和派生数据生命周期协调 | 各领域仍拥有自身权威数据；快照通过 Snapshot Adapter 协调，不允许跨域直接写表或复制活动目录 |
 | 应用壳 | 设置、任务审查、运行状态和结果视图 | 只调用内核接口，不写业务规则 |
 
 依赖方向应由应用壳指向内核公开接口；Agent 使用 Provider 统一接口；Provider Adapter 隔离外部协议；存储通过明确的 Repository/Backend 契约访问。避免跨层直接访问内部实现。
@@ -93,6 +93,8 @@ V1 不包含：
 | DocumentVersion / KnowledgeChunk | 不可变文档版本与可定位内容片段，保存哈希、位置映射和解析器版本 |
 | KnowledgeCollection | 按项目/主题组织知识并绑定访问策略 |
 | KnowledgeRelation | 可选的实体/文档关系，必须保留来源和证据引用 |
+| SnapshotManifest / RestoreJournal | 版本化备份资源清单、快照水位、校验摘要和可恢复的恢复阶段记录；不取代各领域数据所有权 |
+
 
 基本关系：
 
