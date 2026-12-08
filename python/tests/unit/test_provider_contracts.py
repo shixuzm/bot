@@ -142,7 +142,7 @@ class CredentialContractTests(unittest.TestCase):
         from providers.credentials import ProviderCredentials
 
         secret = "sk-test-api-key-secret"
-        for invalid_api_key in (f"{secret}\\r\\nInjected: yes", f"{secret}\\x00"):
+        for invalid_api_key in (f"{secret}\r\nInjected: yes", f"{secret}\x00"):
             with self.subTest(invalid_api_key=invalid_api_key), self.assertRaises(ValidationError) as raised:
                 ProviderCredentials(api_key=invalid_api_key)
 
