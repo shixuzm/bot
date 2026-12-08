@@ -157,6 +157,29 @@ class CredentialContractTests(unittest.TestCase):
         self.assertNotIn(secret, repr(value))
         self.assertNotIn(secret, str(value.model_dump(mode="json")))
 
+    def test_credentials_cannot_be_mutated_after_validation(self) -> None:
+        from providers.credentials import ProviderCredentials
+
+        credentials = ProviderCredentials(
+            api_key="sk-test-immutable-key",
+            headers={"X-Test": "safe"},
+        )
+        self.assertIsInstance(credentials.headers, dict)
+
+        with self.assertRaises(ValidationError):
+            credentials.api_key = "replacement-key"
+        with self.assertRaises(ValidationError):
+            credentials.headers = {}
+
+        with self.assertRaises(TypeError):
+            credentials.headers["X-Test"] = "mutated"
+        with self.assertRaises(TypeError):
+            credentials.headers.update({"X-Test": "mutated"})
+
+        empty_credentials = ProviderCredentials()
+        with self.assertRaises(TypeError):
+            empty_credentials.headers["X-Test"] = "mutated"
+
     def test_invalid_header_validation_does_not_echo_secret_input(self) -> None:
         from providers.credentials import ProviderCredentials
 
