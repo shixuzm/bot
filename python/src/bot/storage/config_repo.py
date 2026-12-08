@@ -14,21 +14,10 @@ from .paths import cache_dir as default_cache_dir
 from .paths import config_dir as default_config_dir
 from .paths import profiles_file, remote_cache_dir, secrets_file
 from .secure_store import SecureStore
+from ._filesystem import ensure_directory, fsync_directory
 
 FILE_MODE = 0o600
 _CACHE_NAME = re.compile(r"[A-Za-z0-9_.-]+")
-
-
-def _fsync_directory(path: Path) -> None:
-    """Persist directory-entry changes after atomic filesystem operations."""
-    if os.name == "nt":
-        return
-    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-    fd = os.open(path, flags)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
 
 
 class ConfigRepository:
@@ -238,17 +227,13 @@ class ConfigRepository:
         self._write_json(self.profiles_file, journal["profiles"])
         self._write_json(self.secrets_file, journal["secrets"])
         self.journal_file.unlink(missing_ok=True)
-        _fsync_directory(self.journal_file.parent)
+        fsync_directory(self.journal_file.parent)
 
     def _ensure_config_dir(self):
-        self.config_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if os.name != "nt":
-            self.config_dir.chmod(0o700)
+        ensure_directory(self.config_dir, 0o700)
 
     def _ensure_cache_dir(self):
-        self.remote_cache_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if os.name != "nt":
-            self.remote_cache_dir.chmod(0o700)
+        ensure_directory(self.remote_cache_dir, 0o700)
 
     def _validate_cache_name(self, name):
         if not _CACHE_NAME.fullmatch(name):
@@ -263,7 +248,7 @@ class ConfigRepository:
             raise ValueError(f"本地配置文件损坏: {path.name}") from exc
 
     def _write_json(self, path, data):
-        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        ensure_directory(path.parent, 0o700)
         fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
         tmp_path = Path(tmp_name)
         try:
@@ -274,6 +259,6 @@ class ConfigRepository:
                 file.flush()
                 os.fsync(file.fileno())
             tmp_path.replace(path)
-            _fsync_directory(path.parent)
+            fsync_directory(path.parent)
         finally:
             tmp_path.unlink(missing_ok=True)
