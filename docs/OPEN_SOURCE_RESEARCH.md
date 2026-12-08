@@ -675,8 +675,9 @@ Arco Design 提供 React、Vue 与移动 H5/WebView 组件体系、可定制主�
 - [Generative Blocks](https://docs.kosmos.computer/guide/generative-blocks)。
 - [Block Registry](https://docs.kosmos.computer/reference/block-registry)。
 - [Standards Map](https://docs.kosmos.computer/reference/standards-map)。
+- [Kosmos Arco 当前生成式 UI 渲染与目标 Registry 的状态说明](https://docs.kosmos.computer/guide/generative-blocks)。
 
-这里的 Arco 是 Kosmos 的生成式 UI 库，不是 Arco Design。其思路是把 Shell/工作区与 UI 组件词汇分离，Agent 只能从有类型、有 Schema 的组件/区块集合中组合界面；Registry Manifest 描述类型、参数 Schema、用途、适配规则、示例和渲染器，再由同一来源生成校验、JSON Schema、提示词词汇、文档与渲染映射。官方文档将统一 Block Registry 标为 planned，因此这里只作为架构方向，不视为成熟稳定依赖。
+这里的 Arco 是 Kosmos 的生成式 UI 库，不是 Arco Design。必须区分“当前实现”和“目标设计”：官方文档说明当前 Chat/生成应用渲染主要通过 OpenUI Lang（`@openuidev/lang-core`、`@openuidev/react-lang`、`@openuidev/react-ui`）；统一 `defineBlock()` / Block Registry 则仍明确标记为 planned。目标设计把 Shell/工作区与 UI 组件词汇分离，Agent 只能从有类型、有 Schema 的组件/区块集合中组合界面；Registry Manifest 描述稳定类型、参数 Schema、用途、适配规则、Golden Examples 和渲染器，再由同一来源生成运行时校验、JSON Schema、提示词词汇、文档与渲染映射。因此 Bot 只能借鉴其目标契约与治理思路，不能把 planned Registry 描述成现成稳定产品，也不能把 OpenUI Lang 的当前渲染能力误认为 Registry 已经落地。
 
 对 Bot 的采用：
 - PRD-07 可规划受约束的 UI Block Registry：组件类型白名单、版本化 Schema、运行时校验、渲染器映射、尺寸/输入适配和 Golden Examples。
