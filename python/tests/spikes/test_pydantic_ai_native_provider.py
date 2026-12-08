@@ -25,6 +25,7 @@ class MockChatServer:
         self.request_headers: list[dict[str, str]] = []
         self.lock = threading.Lock()
         self.two_requests_received = threading.Event()
+        self.stream_disconnect_observed = threading.Event()
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -251,9 +252,9 @@ class MockChatServer:
                 handler.wfile.flush()
                 time.sleep(0.01)
         except (BrokenPipeError, ConnectionResetError):
-            pass
+            owner.stream_disconnect_observed.set()
 
-    def stop(self) -> None:
+    def stop(self) -> None
         self.httpd.shutdown()
         self.httpd.server_close()
         self.thread.join(timeout=2)
@@ -384,6 +385,17 @@ class PydanticAINativeProviderSpikeTests(unittest.IsolatedAsyncioTestCase):
         task_a.cancel()
         with self.assertRaises(asyncio.CancelledError):
             await task_a
+
+        # Cancellation must close this request's underlying HTTP response stream,
+        # not merely stop consuming deltas while leaving the socket open.
+        disconnected = await asyncio.to_thread(
+            server.stream_disconnect_observed.wait,
+            3,
+        )
+        self.assertTrue(
+            disconnected,
+            "取消任务后底层 SSE 响应流未在期限内观察到断开",
+        )
 
         result_b = await asyncio.wait_for(task_b, timeout=3)
         self.assertEqual(result_b.output, "concurrent-response")
