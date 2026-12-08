@@ -91,6 +91,7 @@ MCP 自检只读取工具清单，不发起真实模型请求。真实模型连�
 
 ### 尚未实现
 
+- 底层 Evolution Engine：经验记忆、诊断、改进提案、隔离实验、评估、策略版本发布与回滚已纳入 PRD-09 计划，尚无运行时代码。
 - Provider Registry、OpenAI Chat HTTP/SSE Adapter、Provider Factory。
 - 模型目录获取、缓存、规范化和能力解析。
 - TaskPackage、人工审查批准/驳回闸门。
