@@ -134,7 +134,8 @@ User / UI / Agent / Worker / Evolution Engine
 
 - 原始来源内容变更时创建新 DocumentVersion，不静默覆盖历史版本。
 - 默认保留版本历史，用户可配置保留数量/期限。
-- 删除文档应清理其 Chunk、全文/向量索引及关联派生数据；审计记录只保留必要最小元数据。
+- 删除文档遵循 PRD-00 第 12.15 节：先 tombstone 并阻断新检索/引用，再通过幂等清理任务删除其 Chunk、全文/向量索引、Embedding、缓存和可删除派生副本；共享内容按有效引用计数/引用图保护，不能误删其他文档或项目仍引用的对象。审计记录只保留必要最小元数据。
+- 活动知识库删除不代表历史备份中的副本已同步销毁；必须遵守备份保留/过期策略并向用户说明。
 - 支持暂停导入、重试失败项、取消任务、重新解析和重建索引。
 - 解析器升级可触发重建，但必须保留旧版本与失败恢复能力。
 
@@ -202,6 +203,7 @@ Knowledge Engine 与 PRD-09 的 Evolution Engine 分开存储、分开授权、�
 - Embedding 记录模型/provider、维度、版本、生成时间和内容哈希；模型变更可并存新旧索引，避免混维比较。
 - Repository、Parser、Retriever、EmbeddingBackend 均为独立契约；外部实现通过可选能力扩展，不新增既有 Provider 或 CredentialBackend 的必需方法。
 - 数据库迁移、全文索引重建和批量导入必须可恢复、幂等并有进度状态。
+- Knowledge Repository 必须参与 PRD-00 第 12.15 节全局快照屏障；备份固定 KnowledgeSource/DocumentVersion/Chunk/Collection 的一致性水位。FTS/Embedding 等派生索引可按 Manifest 声明选择备份或在恢复后重建，但不得把“索引未恢复”误报为“原文已丢失”，也不得在索引重建完成前返回不完整检索结果。
 
 ## 10. 实施切片
 
