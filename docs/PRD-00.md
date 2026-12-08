@@ -60,6 +60,7 @@ V1 不包含：
 | Knowledge Engine（知识库引擎） | 知识源管理、导入解析、版本化存储、索引、混合检索、权限过滤与引用构建 | Bot 核心服务；不属于某个 Agent/Skill，不依赖具体 Agent Runtime；检索内容不能授予权限或覆盖系统指令 |
 | 模型路由层 | 统一模型入口、Route/Profile 绑定、路由决策与路由结果 | 不实现厂商协议细节；不承担任务/审批逻辑 |
 | Provider/Gateway 接入层 | 按协议注册的 Adapter/Registry、Profile/Factory、模型目录和能力解析 | 直连 Provider 与同协议 Gateway 复用 Adapter；仅协议语义不同时使用专用 Adapter；不承载 Agent 任务逻辑 |
+| Identity & Policy Core | Principal 生命周期、统一 PolicyDecision、能力委托与授权审计 | 所有入口共用；Approval 仍由 PRD-03 管理，Policy 不取代审批 |
 | 审查闸门 | TaskPackage 状态机、批准/驳回和审查记录 | 未批准任务不得分发 |
 | 分发层 | Worker 接口、指派、状态和结果回收 | 执行后端可替换 |
 | 群聊模块 | Worker 消息契约、广播、认领和会话日志 | 属于 Bot 内部功能，不是外部 IM |
