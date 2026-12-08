@@ -12,12 +12,13 @@
 - [PRD-03 任务与人工审查](PRD-03.md) — TaskPackage 版本、任务状态机、审批授权、事件持久化与恢复计划
 - [PRD-04 Worker 执行](PRD-04.md) — 同进程串行 Worker、有限执行轮次、暂停/恢复与结果回传计划
 - [PRD-09 底层自我迭代进化引擎](PRD-09.md) — 经验记忆、诊断、改进提案、隔离实验、策略发布与回滚
+- [PRD-10 底层知识库引擎](PRD-10.md) — 文档/网页/项目知识、版本化存储、全文/混合检索、权限与来源引用
 - [开源项目调研与复用决策](OPEN_SOURCE_RESEARCH.md) — 多平台候选项目、许可证初筛、架构借鉴和复用准入标准
 - [开源项目参考内容库](OPEN_SOURCE_REFERENCE.md) — 用户指定/确认的参考项目档案、横向对照和后续源码审查清单
 
 ## 文档分工
 
-根目录 `README.md` 是首次运行和自检入口；PRD.md 是项目总需求、阶段索引和依赖路线；PRD-00.md 记录长期架构约束；PRD-01.md 记录已完成的骨架交付事实；PRD-02.md 规划 Provider 接入与本地凭据存储实现；PRD-03.md 规划任务版本、持久化和人工审查；PRD-04.md 规划同进程串行 Worker 执行；PRD-09 规划独立于 Agent Runtime 的底层进化引擎；OPEN_SOURCE_RESEARCH.md 记录跨平台开源调研、证据与采用决策；OPEN_SOURCE_REFERENCE.md 记录用户指定/确认项目的参考档案和横向对照。两份开源文档均为参考资料，不自动授权复制代码或引入依赖。
+根目录 `README.md` 是首次运行和自检入口；PRD.md 是项目总需求、阶段索引和依赖路线；PRD-00.md 记录长期架构约束；PRD-01.md 记录已完成的骨架交付事实；PRD-02.md 规划 Provider 接入与本地凭据存储实现；PRD-03.md 规划任务版本、持久化和人工审查；PRD-04.md 规划同进程串行 Worker 执行；PRD-09 规划独立于 Agent Runtime 的底层进化引擎；PRD-10 规划独立于 Agent Runtime 的底层知识库；OPEN_SOURCE_RESEARCH.md 记录跨平台开源调研、证据与采用决策；OPEN_SOURCE_REFERENCE.md 记录用户指定/确认项目的参考档案和横向对照。两份开源文档均为参考资料，不自动授权复制代码或引入依赖。
 
 ## 当前仓库目录结构
 
@@ -37,6 +38,7 @@ bot/
 │   ├── PRD-03.md
 │   ├── PRD-04.md
 │   ├── PRD-09.md
+│   ├── PRD-10.md
 │   ├── OPEN_SOURCE_RESEARCH.md
 │   ├── OPEN_SOURCE_REFERENCE.md
 │   └── README.md
