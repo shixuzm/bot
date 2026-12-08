@@ -119,6 +119,7 @@ PRD-02 完成后应具备：
 - 无循环依赖。
 - 内部接口不暴露厂商 SDK 类型。
 - 敏感字段不会被普通模型序列化、`repr` 或日志意外输出。
+- `ProviderCredentials.api_key` 保留非控制字符内容，不改写厂商密钥；拒绝 ASCII C0 控制字符和 DEL，且校验异常不得回显密钥。自定义 Header 名称必须符合 Token 格式并拒绝大小写重复，Header 值拒绝 CR/LF。
 - 默认模型 ID 必须对应 Profile 已配置模型；非法值在构造阶段拒绝。
 - 默认兼容层接受 OpenAI 风格 `model` 别名；非默认协议返回 `UnsupportedProtocolError`。
 - 普通响应和流式响应都有明确结束、错误和取消语义。
