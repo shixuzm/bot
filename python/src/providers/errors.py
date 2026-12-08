@@ -51,3 +51,15 @@ class ProviderResponseError(ProviderError):
 
 class StreamInterruptedError(ProviderError):
     """流式响应意外提前中断；调用方主动取消应原样传播 asyncio.CancelledError。"""
+
+
+class ProviderRuntimeClosedError(ProviderError):
+    """Provider Runtime 已关闭，拒绝新的模型租约。"""
+
+
+class ProviderRuntimeLoopError(ProviderError):
+    """Provider Runtime 被不同事件循环使用；拒绝跨循环共享异步 Client。"""
+
+
+class ActiveProviderLeasesError(ProviderError):
+    """Provider Runtime 仍有活动租约，拒绝提前关闭共享 Client。"""
