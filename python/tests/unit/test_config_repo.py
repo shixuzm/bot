@@ -2,6 +2,7 @@ import hashlib
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +11,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from bot.storage.config_repo import ConfigRepository
+from bot.storage.credential_backend import EncryptedFileCredentialBackend
+from bot.storage.secure_store import SecureStore
 from bot.domain.models import ModelMeta, ProviderProfile, ProviderProtocol
 from providers.credentials import ProviderCredentials
 
@@ -508,6 +511,57 @@ class ConfigRepositoryTests(unittest.TestCase):
                 api_key="possibly-orphaned", headers={"X-Test": "header"}
             ))
         self.assertIn((item.id, "api_key"), backend.values)
+
+    def test_repository_lock_scope_also_blocks_direct_default_backend_writes(self):
+        started = Event()
+
+        def write_directly():
+            started.set()
+            self.repo.credential_backend.set_secret("direct", "api_key", "direct-secret")
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            with self.repo._locked():
+                future = executor.submit(write_directly)
+                self.assertTrue(started.wait(timeout=5))
+                self.assertFalse(future.done())
+            future.result(timeout=5)
+
+        self.assertEqual(
+            self.repo.credential_backend.get_secret("direct", "api_key"),
+            "direct-secret",
+        )
+
+    def test_injected_file_backend_with_separate_path_remains_external(self):
+        root = Path(self.temp.name)
+        external_root = root / "external-backend"
+        external_root.mkdir()
+        backend = EncryptedFileCredentialBackend(
+            external_root / "secrets.json",
+            SecureStore(external_root / "fernet.key"),
+        )
+        repo = ConfigRepository(
+            config_path=root / "separate-config",
+            cache_path=root / "separate-cache",
+            credential_backend=backend,
+        )
+        self.assertFalse(repo._uses_file_backend())
+
+        item = profile("separate-file-backend")
+        repo.save_profile(
+            item,
+            credentials=ProviderCredentials(
+                api_key="external-file-key",
+                headers={"X-External-File": "external-file-header"},
+            ),
+        )
+
+        self.assertEqual(repo.get_credentials(item.id).api_key, "external-file-key")
+        self.assertEqual(
+            repo.get_credentials(item.id).headers,
+            {"X-External-File": "external-file-header"},
+        )
+        self.assertTrue(backend.path.exists())
+        self.assertFalse(repo.secure_store.key_file.exists())
 
     def test_injected_credential_backend_supports_write_and_delete(self):
         class MemoryBackend:
