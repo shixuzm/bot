@@ -147,7 +147,7 @@ class CredentialContractTests(unittest.TestCase):
     def test_custom_headers_reject_all_ascii_control_characters(self) -> None:
         from providers.credentials import ProviderCredentials
 
-        for control in ("\\x00", "\\x09", "\\x1b", "\\x7f"):
+        for control in ("\x00", "\x09", "\x1b", "\x7f"):
             with self.subTest(control=ord(control)), self.assertRaises(ValidationError):
                 ProviderCredentials(headers={"X-Test": f"prefix{control}suffix"})
 
