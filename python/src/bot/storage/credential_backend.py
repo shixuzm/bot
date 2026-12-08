@@ -6,18 +6,7 @@ from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 from .secure_store import SecureStore
-
-
-def _fsync_directory(path: Path) -> None:
-    """Persist directory-entry changes after atomic filesystem operations."""
-    if os.name == "nt":
-        return
-    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-    fd = os.open(path, flags)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+from ._filesystem import ensure_directory, fsync_directory
 
 
 class CredentialBackendError(ValueError):
@@ -119,9 +108,7 @@ class EncryptedFileCredentialBackend:
         return value
 
     def _write(self, data: dict) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if os.name != "nt":
-            self.path.parent.chmod(0o700)
+        ensure_directory(self.path.parent, 0o700)
         fd, tmp_name = tempfile.mkstemp(
             dir=self.path.parent, prefix=self.path.name + ".", suffix=".tmp"
         )
@@ -134,6 +121,6 @@ class EncryptedFileCredentialBackend:
                 file.flush()
                 os.fsync(file.fileno())
             tmp_path.replace(self.path)
-            _fsync_directory(self.path.parent)
+            fsync_directory(self.path.parent)
         finally:
             tmp_path.unlink(missing_ok=True)
