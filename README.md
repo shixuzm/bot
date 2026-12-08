@@ -10,6 +10,7 @@
 - [PRD-02 Provider 接入与本地凭据存储](docs/PRD-02.md)
 - [PRD-03 任务与人工审查](docs/PRD-03.md)
 - [PRD-04 Worker 执行](docs/PRD-04.md)
+- [PRD-09 底层自我迭代进化引擎](docs/PRD-09.md)
 - [开发结构与自检说明](docs/README.md)
 - [开源项目调研与复用决策](docs/OPEN_SOURCE_RESEARCH.md) — GitHub/Gitee 类似项目、许可证初筛、阶段映射与复用准入规则
 - [开源项目参考内容库](docs/OPEN_SOURCE_REFERENCE.md) — 已确认参考项目档案、横向对照与源码审查清单
