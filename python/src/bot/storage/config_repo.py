@@ -16,7 +16,7 @@ from providers.credentials import ProviderCredentials
 from providers.routing import ModelRoute
 from .paths import cache_dir as default_cache_dir
 from .paths import config_dir as default_config_dir
-from .paths import profiles_file, remote_cache_dir, secrets_file
+from .paths import profiles_file, remote_cache_dir, routes_file, secrets_file
 from .secure_store import SecureStore
 from .credential_backend import EncryptedFileCredentialBackend
 from ._filesystem import ensure_directory, fsync_directory
@@ -31,7 +31,7 @@ class ConfigRepository:
         self.cache_dir = Path(cache_path or default_cache_dir)
         self.profiles_file = self.config_dir / profiles_file.name
         self.secrets_file = self.config_dir / secrets_file.name
-        self.routes_file = self.config_dir / "routes.json"
+        self.routes_file = self.config_dir / routes_file.name
         self.remote_cache_dir = self.cache_dir / remote_cache_dir.name
         self.journal_file = self.config_dir / "profiles.transaction.json"
         self.lock_file = self.config_dir / "profiles.lock"
