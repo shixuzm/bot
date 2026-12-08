@@ -254,7 +254,7 @@ class MockChatServer:
         except (BrokenPipeError, ConnectionResetError):
             owner.stream_disconnect_observed.set()
 
-    def stop(self) -> None
+    def stop(self) -> None:
         self.httpd.shutdown()
         self.httpd.server_close()
         self.thread.join(timeout=2)
