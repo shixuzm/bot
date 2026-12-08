@@ -342,6 +342,32 @@ class ConfigRepository:
             headers = self._read_headers(profile_id)
             return ProviderCredentials(api_key=api_key or "", headers=headers)
 
+    def get_credentials_snapshot(
+        self, profile_id
+    ) -> tuple[ProviderCredentials, str | None]:
+        """原子读取凭据与 Profile 版本，防止旧目标混入新 Profile Header。"""
+        with self._locked():
+            self._recover_transaction()
+            metadata = self._read_json(self.profiles_file, [])
+            if not isinstance(metadata, list):
+                raise ValueError("Profile 元数据根节点必须是数组")
+            profile_data = next(
+                (item for item in metadata if item.get("id") == profile_id),
+                None,
+            )
+            profile_version = (
+                ProviderProfile(**profile_data).updated_at.isoformat()
+                if profile_data is not None
+                else None
+            )
+            api_key = self.credential_backend.get_secret(profile_id, "api_key")
+            headers = self._read_headers(profile_id)
+            credentials = ProviderCredentials(
+                api_key=api_key or "",
+                headers=headers,
+            )
+            return credentials, profile_version
+
     def get_api_key(self, profile_id):
         """兼容旧调用方；新代码应使用 get_credentials。"""
         return self.get_credentials(profile_id).api_key
