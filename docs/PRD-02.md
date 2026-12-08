@@ -141,6 +141,37 @@ PRD-02 完成后应具备：
 - PRD-02.1 不解析多模态消息部件、工具调用结构或其他协议专有事件。
 - 明确 PRD-02 CredentialBackend/ConfigRepository 如何接入，不将存储实现耦合到 Adapter。
 
+
+### 5.2 旧配置与新 Provider 架构映射及迁移边界（PRD-02.1）
+
+本节记录现有代码到正式 Provider 架构的映射。它是架构边界与迁移规则，不代表自动迁移工具或正式模型调用链路已经实现。
+
+| 现有配置/组件 | 正式架构映射 | 迁移与兼容边界 |
+| --- | --- | --- |
+| PRD-01 历史 `python/src/config.py`；当前代码为 `bot.core.config.settings`（`python/src/bot/core/config/settings.py`） | 仅作为单组环境变量读取与 CLI/开发自检兜底 | 不作为 Provider Registry、路由或运行时凭据存储；不得让 Agent Runtime 长期依赖该全局 Settings 单例 |
+| `OPENAI_BASE_URL` | 目标 `ProviderProfile.base_url` | 只有在显式迁移并通过 URL 校验后才写入 Profile；为空时不得猜测自定义网关地址 |
+| `OPENAI_MODEL` | 对应 Profile 的 `ModelMeta.model_id`，并在该模型确实存在于 Profile 时设置 `default_model_id` | 空值不创建虚构模型；模型 ID 保留为服务端原始标识，不根据名称推测协议或能力 |
+| `OPENAI_API_KEY` | 运行时 `ProviderCredentials.api_key`；持久化时交由 `CredentialBackend`，命名空间为 Profile 的 `id`、键名为 `api_key` | 不写入 `ProviderProfile`、`ModelMeta`、普通配置 JSON、日志或错误文本 |
+| `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | 当前仅是历史/预留环境变量 | `ANTHROPIC_MESSAGES` 枚举值不代表已有可用 Adapter；在对应协议实现和验收前不得自动迁移为可运行 Provider |
+| `APP_ENV` / `LOG_LEVEL` | 应用级运行环境与日志设置 | 不属于 Provider Profile 或模型元数据 |
+| `ProviderProfile` | 服务入口、协议、Base URL、模型列表、默认模型、启用状态和非敏感说明 | Profile 只保存非秘密元数据；`id` 是当前内置凭据后端使用的稳定命名空间标识，不新增明文凭据字段 |
+| `ModelMeta` | Profile 内的模型 ID、展示信息、上下文/输出限制和能力状态/来源 | 未知能力保持 `UNKNOWN`；不因 Provider 名称或模型名称猜测能力 |
+| `ProviderCredentials` | Adapter 创建/调用模型客户端时使用的短生命周期运行时秘密容器 | 从凭据后端显式读取；不挂载到 Profile，不作为普通持久化 DTO |
+| `CredentialBackend` | 以 `get_secret`、`set_secret`、`delete_secret` 提供的秘密存取抽象 | 三个既有方法签名保持稳定；第三方后端不被强制增加事务、锁或快照方法 |
+| `ConfigRepository` | Profile CRUD、凭据读写协调、加密文件后端、密钥恢复/轮换和远程缓存管理 | 新调用方使用 `save_profile(..., credentials=...)` 与 `get_credentials(profile_id)`；旧 `api_key` 参数和 `get_api_key`/ `get_headers` 仅保留兼容，不作为新代码首选 |
+| `ProviderAdapter` / `ModelClient` | 协议适配与 Agent 统一模型调用边界 | Adapter 接收已解析的 Profile 和运行时凭据；不得直接读取 `.env`、Settings、ConfigRepository 或具体存储文件 |
+
+#### 迁移规则
+
+1. 当前 `settings.py` 和 `hello_agent.py` 是 PRD-01 遗留的开发兜底/自检路径；`hello_agent.py` 中直接创建的裸 OpenAI SDK Client 不是正式 Agent 模型调用路径。
+2. 启动时不得自动把 `.env` 导入 Profile、覆盖已有 Profile、删除 `.env` 或将其秘密复制到其他位置。迁移必须是明确、可审查、可重复验证的用户主动操作。
+3. 未来执行显式迁移时，先校验协议、Base URL、模型 ID 和凭据，再通过 `ConfigRepository` 创建/更新 Profile 并写入凭据；不得把 API Key 写入 Profile，也不得在失败后报告迁移成功。
+4. 未配置模型时不创建默认模型；未配置 Base URL 时不得猜测用户的网关地址。若产品提供明确的官方服务预设，应由用户选择该预设后再生成对应地址。
+5. 当前未实现的 Anthropic、OpenAI Responses、Gemini Native 等协议不得因环境变量存在或枚举值存在而被当作可用协议。
+6. 正式 Provider Runtime 只通过 `ProviderProfile`、`CredentialBackend`、`ProviderCredentials`、`ProviderAdapter` 和 `ModelClient` 组成的路径工作；不得同时保留“Settings 直连 SDK”作为第二条隐式回退路径。
+7. 内置文件后端的 Profile/凭据事务边界与外部 CredentialBackend 的崩溃恢复限制，分别遵循本文件第 12.15、12.16 节；不得把异常回滚描述为跨资源崩溃级原子事务。
+
+
 ## 6. 实施切片与验收
 
 ### PRD-02.1：统一接口定义
