@@ -100,7 +100,7 @@ MCP 自检只读取工具清单，不发起真实模型请求。真实模型连�
 
 - 底层 Evolution Engine：经验记忆、诊断、改进提案、隔离实验、评估、策略版本发布与回滚已纳入 PRD-09 计划，尚无运行时代码。
 - 底层 Knowledge Engine：知识源管理、文档导入解析、SQLite/FTS 检索、可选语义检索、权限过滤和引用构建已纳入 PRD-10 计划，尚无运行时代码。
-- `testing` 已实现 Provider Registry、ModelRoute/ModelRouter/ResolvedModel、PydanticAI ProviderRuntime 与应用层 AgentRuntime/AgentSession；`main` 尚未同步这些测试结果。CLI/Worker/服务启动接线、持久化 Route/Gateway 目标、独立 HTTP/SSE Adapter、生产多 Agent 压力与关闭故障注入验收仍未完成。
+- `testing` 已实现 Provider Registry、ModelRoute/ModelRouter/ResolvedModel、PydanticAI ProviderRuntime 与应用层 AgentRuntime/AgentSession；CI #468/#478 已通过首轮固定路由、工具/流式调用、共享 Client 租约和兄弟会话取消隔离测试。CLI/Worker/服务启动接线、持久化 Route/Gateway 目标、结构化输出、多轮历史和生产高并发/关闭故障注入验收仍未完成。Agent 唯一模型执行路径采用 PydanticAI 原生 Provider，不并行实现方案 B 自定义 Model/ModelClient 调用链。
 - 模型目录获取、缓存、规范化和能力解析。
 - TaskPackage、人工审查批准/驳回闸门。
 - Worker 分发、内部群聊、结果汇聚和验收报告。
