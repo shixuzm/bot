@@ -36,18 +36,17 @@ class ModelRequest(BaseModel):
 
 
 class UsageInfo(BaseModel):
-    """上游实际提供的 Token 用量；缺失字段保持默认值，不推算。"""
+    """上游实际提供的 Token 用量；未提供的字段保持 None，不伪装为零。"""
 
-    prompt_tokens: int = Field(default=0, ge=0, strict=True)
-    completion_tokens: int = Field(default=0, ge=0, strict=True)
-    total_tokens: int = Field(default=0, ge=0, strict=True)
+    prompt_tokens: int | None = Field(default=None, ge=0, strict=True)
+    completion_tokens: int | None = Field(default=None, ge=0, strict=True)
+    total_tokens: int | None = Field(default=None, ge=0, strict=True)
 
     @model_validator(mode="after")
     def validate_total_tokens(self) -> "UsageInfo":
-        # 仅当调用方明确提供全部三个字段时校验；缺失字段不推算，
-        # 以兼容部分 Provider 不返回完整 usage 的既有行为。
-        required = {"prompt_tokens", "completion_tokens", "total_tokens"}
-        if required.issubset(self.model_fields_set):
+        # 只有三个字段均由上游提供且非 None 时，才验证总量一致性。
+        values = (self.prompt_tokens, self.completion_tokens, self.total_tokens)
+        if all(value is not None for value in values):
             expected = self.prompt_tokens + self.completion_tokens
             if self.total_tokens != expected:
                 raise ValueError("total_tokens 必须等于 prompt_tokens 与 completion_tokens 之和")
