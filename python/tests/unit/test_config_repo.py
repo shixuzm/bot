@@ -217,6 +217,7 @@ class ConfigRepositoryTests(unittest.TestCase):
         self.repo.backup_encryption_key(backup, passphrase)
         backup_bytes = backup.read_bytes()
         self.assertNotIn(original_key, backup_bytes)
+        self.assertNotIn(passphrase.encode("utf-8"), backup_bytes)
         self.assertNotIn(b"backup-api-secret", backup_bytes)
         self.assertNotIn(b"backup-header-secret", backup_bytes)
         if sys.platform != "win32":
@@ -235,6 +236,15 @@ class ConfigRepositoryTests(unittest.TestCase):
         unsupported = json.loads(backup_bytes)
         unsupported["version"] = 999
         backup.write_text(json.dumps(unsupported), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "口令错误或备份文件损坏"):
+            self.repo.restore_encryption_key_backup(backup, passphrase)
+        self.assertFalse(key_file.exists())
+        self.assertEqual(self.repo.secrets_file.read_bytes(), original_ciphertext)
+
+        tampered = json.loads(backup_bytes)
+        original_token = tampered["token"]
+        tampered["token"] = ("A" if original_token[0] != "A" else "B") + original_token[1:]
+        backup.write_text(json.dumps(tampered), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "口令错误或备份文件损坏"):
             self.repo.restore_encryption_key_backup(backup, passphrase)
         self.assertFalse(key_file.exists())
