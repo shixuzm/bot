@@ -79,6 +79,7 @@ httpcore2==2.18.0
     # via httpx2
 httpx2==2.18.0
     # via
+    #   -r requirements.in
     #   fastmcp-slim
     #   genai-prices
     #   mcp
