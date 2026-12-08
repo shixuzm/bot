@@ -1,0 +1,392 @@
+"""PydanticAI native OpenAI-compatible Provider integration spike.
+
+These tests use independent local HTTP mock servers and never call a real model.
+"""
+
+import asyncio
+import json
+import threading
+import time
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from openai import AsyncOpenAI
+from pydantic_ai import Agent
+from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.providers.openai_compatible import OpenAICompatibleProvider
+
+
+class MockChatServer:
+    """A small independent OpenAI Chat Completions HTTP server."""
+
+    def __init__(self, response_text: str) -> None:
+        self.response_text = response_text
+        self.requests: list[dict] = []
+        self.request_headers: list[dict[str, str]] = []
+        self.lock = threading.Lock()
+        self.two_requests_received = threading.Event()
+        owner = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, format: str, *args) -> None:
+                return
+
+            def do_POST(self) -> None:
+                if self.path != "/v1/chat/completions":
+                    self.send_error(404)
+                    return
+
+                length = int(self.headers.get("Content-Length", "0"))
+                payload = json.loads(self.rfile.read(length))
+                headers = {key.lower(): value for key, value in self.headers.items()}
+                with owner.lock:
+                    owner.requests.append(payload)
+                    owner.request_headers.append(headers)
+                    if len(owner.requests) >= 2:
+                        owner.two_requests_received.set()
+
+                prompt = " ".join(
+                    str(message.get("content") or "")
+                    for message in payload.get("messages", [])
+                    if message.get("role") == "user"
+                )
+
+                if payload.get("stream"):
+                    owner._send_stream(self, prompt)
+                elif "error-demo" in prompt:
+                    owner._send_json(
+                        self,
+                        {"error": {"message": "mock upstream unavailable"}},
+                        status=503,
+                    )
+                elif "tool-demo" in prompt and not any(
+                    message.get("role") == "tool"
+                    for message in payload.get("messages", [])
+                ):
+                    owner._send_json(
+                        self,
+                        owner._completion(
+                            message={
+                                "role": "assistant",
+                                "content": None,
+                                "tool_calls": [
+                                    {
+                                        "id": "call_add_numbers",
+                                        "type": "function",
+                                        "function": {
+                                            "name": "add_numbers",
+                                            "arguments": '{"a": 2, "b": 3}',
+                                        },
+                                    }
+                                ],
+                            },
+                            finish_reason="tool_calls",
+                        ),
+                    )
+                else:
+                    if "concurrent-normal" in prompt:
+                        time.sleep(0.25)
+                    content = (
+                        "tool-result-received"
+                        if "tool-demo" in prompt
+                        and any(
+                            message.get("role") == "tool"
+                            for message in payload.get("messages", [])
+                        )
+                        else owner.response_text
+                    )
+                    owner._send_json(
+                        self,
+                        owner._completion(
+                            message={"role": "assistant", "content": content},
+                            finish_reason="stop",
+                        ),
+                    )
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.httpd.daemon_threads = True
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+
+    @property
+    def base_url(self) -> str:
+        host, port = self.httpd.server_address
+        return f"http://{host}:{port}/v1"
+
+    @property
+    def request_count(self) -> int:
+        with self.lock:
+            return len(self.requests)
+
+    @staticmethod
+    def _completion(message: dict, finish_reason: str) -> dict:
+        return {
+            "id": "chatcmpl-spike",
+            "object": "chat.completion",
+            "created": 1_700_000_000,
+            "model": "mock-model",
+            "choices": [
+                {
+                    "index": 0,
+                    "message": message,
+                    "finish_reason": finish_reason,
+                }
+            ],
+            "usage": {
+                "prompt_tokens": 4,
+                "completion_tokens": 2,
+                "total_tokens": 6,
+            },
+        }
+
+    @staticmethod
+    def _send_json(handler: BaseHTTPRequestHandler, payload: dict, status: int = 200) -> None:
+        body = json.dumps(payload).encode("utf-8")
+        handler.send_response(status)
+        handler.send_header("Content-Type", "application/json")
+        handler.send_header("Content-Length", str(len(body)))
+        handler.send_header("Connection", "close")
+        handler.end_headers()
+        handler.close_connection = True
+        try:
+            handler.wfile.write(body)
+            handler.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _send_stream(self, handler: BaseHTTPRequestHandler, prompt: str) -> None:
+        first_text = "partial" if "cancel-demo" in prompt else self.response_text[:4]
+        second_text = "" if "cancel-demo" in prompt else self.response_text[4:]
+        events = [
+            {
+                "id": "chatcmpl-stream",
+                "object": "chat.completion.chunk",
+                "created": 1_700_000_000,
+                "model": "mock-model",
+                "choices": [
+                    {
+                        "index": 0,
+                        "delta": {"role": "assistant", "content": first_text},
+                        "finish_reason": None,
+                    }
+                ],
+            }
+        ]
+        if second_text:
+            events.append(
+                {
+                    "id": "chatcmpl-stream",
+                    "object": "chat.completion.chunk",
+                    "created": 1_700_000_000,
+                    "model": "mock-model",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "delta": {"content": second_text},
+                            "finish_reason": None,
+                        }
+                    ],
+                }
+            )
+        events.extend(
+            [
+                {
+                    "id": "chatcmpl-stream",
+                    "object": "chat.completion.chunk",
+                    "created": 1_700_000_000,
+                    "model": "mock-model",
+                    "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                },
+                {
+                    "id": "chatcmpl-stream",
+                    "object": "chat.completion.chunk",
+                    "created": 1_700_000_000,
+                    "model": "mock-model",
+                    "choices": [],
+                    "usage": {
+                        "prompt_tokens": 4,
+                        "completion_tokens": 2,
+                        "total_tokens": 6,
+                    },
+                },
+            ]
+        )
+        encoded = [
+            f"data: {json.dumps(event)}\n\n".encode("utf-8")
+            for event in events
+        ]
+        encoded.append(b"data: [DONE]\n\n")
+        body_length = sum(len(item) for item in encoded)
+
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/event-stream")
+        handler.send_header("Cache-Control", "no-cache")
+        handler.send_header("Content-Length", str(body_length))
+        handler.send_header("Connection", "close")
+        handler.end_headers()
+        handler.close_connection = True
+
+        try:
+            handler.wfile.write(encoded[0])
+            handler.wfile.flush()
+            if "cancel-demo" in prompt:
+                time.sleep(1.2)
+            for item in encoded[1:]:
+                handler.wfile.write(item)
+                handler.wfile.flush()
+                time.sleep(0.01)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def stop(self) -> None:
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.thread.join(timeout=2)
+
+
+class PydanticAINativeProviderSpikeTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        self.servers: list[MockChatServer] = []
+        self.clients: list[AsyncOpenAI] = []
+
+    async def asyncTearDown(self) -> None:
+        for client in self.clients:
+            await client.close()
+        for server in self.servers:
+            server.stop()
+
+    def make_agent(
+        self,
+        server: MockChatServer,
+        profile_name: str,
+        api_key: str,
+    ) -> Agent:
+        client = AsyncOpenAI(
+            base_url=server.base_url,
+            api_key=api_key,
+            default_headers={"X-Bot-Profile": profile_name},
+            timeout=5,
+            max_retries=0,
+        )
+        self.clients.append(client)
+        provider = OpenAICompatibleProvider(
+            profile_name,
+            openai_client=client,
+        )
+        model = OpenAIChatModel("mock-model", provider=provider)
+        return Agent(model)
+
+    def make_server(self, response_text: str) -> MockChatServer:
+        server = MockChatServer(response_text)
+        self.servers.append(server)
+        return server
+
+    async def test_two_independent_targets_and_external_client_ownership(self) -> None:
+        server_a = self.make_server("response-from-a")
+        server_b = self.make_server("response-from-b")
+        agent_a = self.make_agent(server_a, "profile-a", "sk-test-profile-a")
+        agent_b = self.make_agent(server_b, "profile-b", "sk-test-profile-b")
+
+        async with agent_a:
+            result_a = await agent_a.run("server-a")
+        # Leaving the Agent context must not close the externally supplied AsyncOpenAI client.
+        result_a_again = await agent_a.run("server-a-again")
+        result_b = await agent_b.run("server-b")
+
+        self.assertEqual(result_a.output, "response-from-a")
+        self.assertEqual(result_a_again.output, "response-from-a")
+        self.assertEqual(result_b.output, "response-from-b")
+        self.assertEqual(server_a.request_count, 2)
+        self.assertEqual(server_b.request_count, 1)
+        self.assertEqual(
+            server_a.request_headers[0]["authorization"],
+            "Bearer sk-test-profile-a",
+        )
+        self.assertEqual(
+            server_a.request_headers[0]["x-bot-profile"],
+            "profile-a",
+        )
+        self.assertEqual(
+            server_b.request_headers[0]["x-bot-profile"],
+            "profile-b",
+        )
+
+    async def test_native_agent_executes_tool_calls_and_preserves_usage(self) -> None:
+        server = self.make_server("unused")
+        agent = self.make_agent(server, "profile-tools", "sk-test-tools")
+
+        @agent.tool_plain
+        def add_numbers(a: int, b: int) -> int:
+            return a + b
+
+        result = await agent.run("tool-demo: add 2 and 3")
+
+        self.assertEqual(result.output, "tool-result-received")
+        self.assertEqual(server.request_count, 2)
+        self.assertIn("tools", server.requests[0])
+        self.assertTrue(
+            any(message.get("role") == "tool" for message in server.requests[1]["messages"])
+        )
+        self.assertGreater(result.usage().requests, 0)
+        self.assertGreater(result.usage().input_tokens, 0)
+
+    async def test_native_streaming_parses_text_terminal_and_usage(self) -> None:
+        server = self.make_server("streamed-response")
+        agent = self.make_agent(server, "profile-stream", "sk-test-stream")
+
+        async with agent.run_stream("stream-demo") as streamed:
+            deltas = [
+                delta
+                async for delta in streamed.stream_text(delta=True)
+            ]
+            output = await streamed.get_output()
+            usage = streamed.usage()
+
+        self.assertEqual(output, "streamed-response")
+        self.assertEqual("".join(deltas), "streamed-response")
+        self.assertGreater(usage.input_tokens, 0)
+        self.assertGreater(usage.output_tokens, 0)
+
+    async def test_cancelling_one_stream_does_not_cancel_sibling_request(self) -> None:
+        server = self.make_server("concurrent-response")
+        agent = self.make_agent(server, "profile-concurrent", "sk-test-concurrent")
+        first_delta = asyncio.Event()
+
+        async def consume_slow_stream() -> None:
+            async with agent.run_stream("cancel-demo") as streamed:
+                async for delta in streamed.stream_text(delta=True):
+                    if delta:
+                        first_delta.set()
+                        await asyncio.sleep(10)
+
+        task_a = asyncio.create_task(consume_slow_stream())
+        await asyncio.wait_for(first_delta.wait(), timeout=3)
+        task_b = asyncio.create_task(agent.run("concurrent-normal"))
+        received = await asyncio.to_thread(server.two_requests_received.wait, 3)
+        self.assertTrue(received, "第二个并发请求没有到达 Mock 服务")
+
+        task_a.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task_a
+
+        result_b = await asyncio.wait_for(task_b, timeout=3)
+        self.assertEqual(result_b.output, "concurrent-response")
+        self.assertFalse(task_b.cancelled())
+        # The same shared client remains usable after the first request is cancelled.
+        follow_up = await agent.run("after-cancel")
+        self.assertEqual(follow_up.output, "concurrent-response")
+
+    async def test_sdk_retry_is_disabled_for_bot_owned_retry_policy(self) -> None:
+        server = self.make_server("unused")
+        agent = self.make_agent(server, "profile-errors", "sk-test-errors")
+
+        with self.assertRaises(Exception):
+            await agent.run("error-demo")
+
+        self.assertEqual(server.request_count, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
