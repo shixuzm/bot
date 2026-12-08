@@ -1,0 +1,148 @@
+import asyncio
+import sys
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from bot.domain.models import ProviderProtocol
+from providers.credentials import ProviderCredentials
+from providers.errors import (
+    ActiveProviderLeasesError,
+    MissingCredentialError,
+    ProviderRuntimeClosedError,
+    ProviderRuntimeLoopError,
+    UnsupportedProtocolError,
+)
+from providers.routing import ResolvedModel
+from providers.runtime import ProviderRuntime
+
+
+class FakeCredentialReader:
+    def __init__(self, credentials: ProviderCredentials | None = None) -> None:
+        self.credentials = credentials or ProviderCredentials(api_key="runtime-test-key")
+        self.calls = 0
+
+    def get_credentials(self, profile_id: str) -> ProviderCredentials:
+        self.calls += 1
+        return self.credentials
+
+
+def resolved_model(
+    *,
+    profile_id: str = "profile-1",
+    base_url: str = "https://provider.example/v1",
+    profile_version: str = "2026-12-08T00:00:00+00:00",
+    protocol: ProviderProtocol = ProviderProtocol.OPENAI_CHAT,
+) -> ResolvedModel:
+    return ResolvedModel(
+        route_id="route-1",
+        profile_id=profile_id,
+        profile_name="Primary Profile",
+        protocol=protocol,
+        base_url=base_url,
+        model_id="model-a",
+        profile_version=profile_version,
+    )
+
+
+class ProviderRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_same_target_shares_client_and_closes_after_last_lease(self) -> None:
+        reader = FakeCredentialReader()
+        runtime = ProviderRuntime(reader)
+        target = resolved_model()
+
+        lease_a = await runtime.acquire(target)
+        lease_b = await runtime.acquire(target)
+
+        self.assertEqual(runtime.active_client_count, 1)
+        self.assertEqual(runtime.active_lease_count, 2)
+        self.assertIsNot(lease_a.model, lease_b.model)
+
+        await lease_a.aclose()
+        await lease_a.aclose()
+        self.assertTrue(lease_a.released)
+        self.assertEqual(runtime.active_client_count, 1)
+        self.assertEqual(runtime.active_lease_count, 1)
+
+        # Releasing one Agent's lease must not close the Client used by another.
+        self.assertIsNotNone(lease_b.model)
+        await lease_b.aclose()
+        self.assertEqual(runtime.active_client_count, 0)
+        self.assertEqual(runtime.active_lease_count, 0)
+
+        await runtime.aclose()
+        await runtime.aclose()
+
+    async def test_different_target_snapshots_use_separate_clients(self) -> None:
+        runtime = ProviderRuntime(FakeCredentialReader())
+        first = await runtime.acquire(resolved_model())
+        second = await runtime.acquire(
+            resolved_model(
+                base_url="https://other-provider.example/v1",
+                profile_version="2026-12-08T00:01:00+00:00",
+            )
+        )
+
+        self.assertEqual(runtime.active_client_count, 2)
+        self.assertEqual(runtime.active_lease_count, 2)
+
+        await first.aclose()
+        await second.aclose()
+        await runtime.aclose()
+
+    async def test_runtime_refuses_close_until_all_leases_are_released(self) -> None:
+        runtime = ProviderRuntime(FakeCredentialReader())
+        lease = await runtime.acquire(resolved_model())
+
+        with self.assertRaises(ActiveProviderLeasesError):
+            await runtime.aclose()
+
+        self.assertEqual(runtime.active_lease_count, 1)
+        await lease.aclose()
+        await runtime.aclose()
+
+        with self.assertRaises(ProviderRuntimeClosedError):
+            await runtime.acquire(resolved_model())
+
+    async def test_missing_credential_fails_before_client_creation(self) -> None:
+        reader = FakeCredentialReader(ProviderCredentials(api_key=""))
+        runtime = ProviderRuntime(reader)
+
+        with self.assertRaises(MissingCredentialError):
+            await runtime.acquire(resolved_model())
+
+        self.assertEqual(runtime.active_client_count, 0)
+        self.assertEqual(runtime.active_lease_count, 0)
+        await runtime.aclose()
+
+    async def test_unsupported_protocol_is_rejected(self) -> None:
+        runtime = ProviderRuntime(FakeCredentialReader())
+
+        with self.assertRaises(UnsupportedProtocolError):
+            await runtime.acquire(
+                resolved_model(protocol=ProviderProtocol.ANTHROPIC_MESSAGES)
+            )
+
+        self.assertEqual(runtime.active_client_count, 0)
+        await runtime.aclose()
+
+    async def test_runtime_rejects_use_from_another_event_loop(self) -> None:
+        runtime = ProviderRuntime(FakeCredentialReader())
+        lease = await runtime.acquire(resolved_model())
+
+        def acquire_on_another_loop() -> None:
+            asyncio.run(runtime.acquire(resolved_model()))
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(acquire_on_another_loop)
+            with self.assertRaises(ProviderRuntimeLoopError):
+                future.result()
+
+        await lease.aclose()
+        await runtime.aclose()
+
+
+if __name__ == "__main__":
+    unittest.main()
