@@ -180,9 +180,26 @@ PRD-02 完成后应具备：
 
 ### PRD-02.2：Protocol Adapter Registry
 
-交付：按协议标识注册、查询 Adapter，定义重复注册策略、未知协议处理和注册生命周期。Provider Profile 与 Gateway Profile 是路由目标配置，不应作为协议 Adapter 的重复注册项。
+交付：按 `ProviderProtocol` 协议标识注册、查询 Adapter，定义重复注册策略、未知协议处理、并发读取和注册生命周期。Provider Profile 与 Gateway Profile 是路由目标配置，不应作为协议 Adapter 的重复注册项。
 
-验收：Mock Adapter 可注册和检索；重复注册行为确定且有测试；未知协议返回明确异常；Registry 不依赖具体 Provider/Gateway 名称；同一 OpenAI-compatible Adapter 可服务不同直连/网关目标。
+注册模型与生命周期：
+
+- Registry 在应用/Provider Runtime 初始化阶段由已知 Adapter 集合构建；完成初始化后冻结为只读映射，不提供运行期动态注册、替换或删除入口。
+- Registry 的键唯一来自 `ProviderAdapter.protocol`；调用方不得额外传入一个可能与 Adapter 自身协议不一致的键。
+- 同一协议重复注册必须确定性失败，不能依赖“最后注册者覆盖”或不稳定的导入顺序；使用明确的 Provider 层异常报告冲突。
+- 查找未注册协议时抛出 `UnsupportedProtocolError`，不得返回默认 Adapter、猜测兼容协议或静默降级。
+- 冻结后的 Registry 只执行并发安全的只读查找；初始化阶段的可变构建状态不得泄漏给运行期调用方。
+- Registry 只负责协议到 Adapter 的解析，不读取 Profile/凭据/配置文件，不访问 CredentialBackend，不创建 ModelClient，不加载厂商 SDK，不发起网络请求，也不执行路由选择。
+- Provider 与 Gateway 只要使用相同外部协议，就复用同一个 Adapter 实例/实现；差异由传入的目标 Profile 与运行时凭据表达，不按厂商名或目标类型重复注册。
+
+验收：
+
+- Mock Adapter 可注册和检索；重复注册行为确定且有测试；未知协议返回明确异常。
+- Registry 不依赖具体 Provider/Gateway 名称；同一 OpenAI-compatible Adapter 可服务不同直连/网关目标。
+- 初始化完成后无法通过公开 API 修改 Registry；并发读取不会出现状态变化或竞态。
+- Adapter 声明的 protocol 是唯一注册键；协议键与 Adapter 不一致的注册方式不存在。
+- Registry 测试不需要真实凭据、存储、厂商 SDK 或网络服务。
+- Provider 层依赖边界检查确认 Registry 只依赖领域协议枚举、Adapter 契约和 Provider 错误类型。
 
 ### PRD-02.3：PydanticAI 集成 Spike 与 OpenAI Chat 执行路径
 
@@ -805,3 +822,23 @@ ConfigRepository 必须作为 PRD-00 第 12.15 节的 Snapshot Adapter 参与全
 - 恢复时先在隔离暂存区验证 Profile、secrets、密钥备份和配置引用；不得覆盖当前活动 Profile 或 key。只有完整验证通过且切换活动数据根时，才允许恢复为活动配置。
 - 验收必须覆盖 Profile 更新与凭据更新并发时的快照一致性、事务日志待恢复时拒绝/先恢复、密钥备份不匹配、外部后端未纳入和重复恢复。
 
+
+
+### 12.20 Provider 并发请求取消隔离（确认决策，2026-12-08）
+
+Provider Runtime、ResolvedModel 与共享 HTTP Client 可以服务多个并发请求，但每个请求拥有独立取消范围。遵循 PRD-00 第 12.16 节：**取消一个请求不得自动取消其他并发请求，也不得提前关闭仍被其他请求使用的共享资源。**
+
+- 每个 chat/stream 调用的取消只作用于该调用及其独占响应流；不得因同一 ResolvedModel、Agent、会话或 Runtime 中另一个请求被取消/超时/失败而级联取消。
+- 只有明确声明的请求组/会话组自动取消策略，才能取消多个请求；默认关闭，且必须记录策略与目标范围。
+- 单请求取消必须传播 `asyncio.CancelledError`，在 finally/受控清理路径关闭该请求的响应流；不得把它转换成 `StreamInterruptedError`、ProviderConnectionError 或可重试错误。
+- 单请求清理不得关闭共享 HTTP Client/连接池；共享资源由 Provider Runtime 按租约和所有权规则统一释放。
+- Adapter/Runtime 不得因为新请求开始、同一会话发起下一轮请求、一个请求超时或一个流中断，就擅自取消其他仍运行的请求。
+
+必测场景：
+
+- [ ] 同一 ResolvedModel 同时运行请求 A、B；取消 A 后 B 正常完成，B 的响应流与连接保持可用。
+- [ ] A 超时或发生断流时，B 不收到取消信号，且不会被自动重试/重新路由。
+- [ ] A 的 finally 清理只关闭 A 的响应流，不关闭共享 HTTP Client。
+- [ ] 明确配置的组级自动取消只影响组内目标请求，不影响组外请求。
+- [ ] Runtime 只有在不再有活动请求/租约且由所有者执行关闭时，才关闭共享 Client。
+- [ ] 调用方取消始终以 `asyncio.CancelledError` 传播；意外断流才映射为 `StreamInterruptedError`。
