@@ -579,3 +579,114 @@ Agent Autoloop 的安全说明明确区分规则提示与实际权限边界：`a
 - 不将 Agent Autoloop 的 TypeScript/Node Runtime、规则格式、插件 API、通知实现或数据库模型直接作为 Bot 依赖。
 - 其“事件驱动 + 短轮次 + 持久事项 + 人工事件恢复”可作为 PRD-03/04 的重点设计对照；只有在对应阶段完成协议、状态迁移、安全和故障恢复审查后才进入实现。
 - 本轮未复制代码、未增加运行时依赖，也未改变当前 PRD-02.1 开发状态。
+
+## 11. T3 Code、ARCO 与 Arco 生态专项参考（2026-12-08）
+
+本节把名称相近但目标不同的项目分开研究。结论是**吸收架构机制与工程方法，不整体复制产品、Runtime 或技术栈**。本轮仅更新研究和计划，没有复制源码、增加运行时依赖或改变 PRD-02 的实现状态。
+
+### 11.1 T3 Code：Agent 控制平面、服务端执行与多端协作
+
+参考：
+- [T3 Code 官方仓库](https://github.com/pingdotgg/t3code)（仓库标注 MIT）。
+- [T3 Code 架构说明](https://github.com/pingdotgg/t3code/blob/main/docs/internals/01_architecture.md)。
+- [T3 Code ACP Provider 指南](https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-acp.md)。
+- [T3 Code Worktrees 指南](https://t3code.org/guides/worktrees)。
+
+可借鉴机制：
+
+1. **服务端拥有执行环境。** Provider/Agent 进程、终端、Git、工作区、检查点、持久状态都由拥有工作区的服务端管理；Web/桌面/移动端是受认证的控制客户端。客户端不得把自身文件系统、凭据或机器状态冒充成服务端环境。
+2. **一个版本化契约，多端共享状态。** 客户端通过明确的类型化 RPC/事件订阅获取所需状态；连接认证不等于对所有方法授权，必须逐方法检查作用域和权限。
+3. **Provider Driver 可插拔。** 不同 Agent/Provider 的协议与特性放在适配器后，编排层读取能力声明，不通过厂商名称写死行为。
+4. **持久意图与副作用分离。** 先在事务内提交命令事件、投影、回执和 Outbox，再由事务外 Effect Worker 执行网络/进程/Git 等副作用并回传结果。命令确认代表意图已持久化，不代表外部副作用已完成。
+5. **执行完成与后处理完成分离。** Agent Turn 结束、检查点生成、差异计算和 Git 同步是不同里程碑；晚到的后处理不能伪装成 Agent 仍在运行。
+6. **检查点与工作区隔离。** 每个任务/会话可拥有隔离工作区；快照不应为了保存状态污染用户分支。恢复工作区时必须同时考虑 Agent 会话是否能够回滚。
+7. **远程环境是独立信任边界。** 远程访问使用明确身份、认证通道、环境归属和撤销机制；网络连通不等于拥有执行权限。
+8. **外部 Agent 协议单独适配。** T3 的 ACP 用于控制外部编码 Agent；它不是模型 Provider API，也不替代 Bot 的 ModelRequest/Response/StreamEvent 契约。ACP 版本协商、命令参数数组、Agent 安装来源审查和权限模式值得作为未来 AgentRuntimeAdapter 的参考。
+
+对 Bot 的采用：
+- PRD-00：固定“内核/服务端拥有任务事实与执行权，客户端只展示和提交命令”的边界。
+- PRD-03/04：采用事务化事件与 Outbox、执行轮次/后处理分离、任务工作区隔离和可恢复检查点。
+- PRD-04.5：借鉴工作区/进程隔离的分层，但不把 Git worktree 等同 OS 沙箱。
+- PRD-06：将检查点、Diff、Artifact 与结果证据绑定到任务版本和 Attempt。
+- PRD-07：统一客户端连接状态、事件订阅和重连，不在 UI 本地推断权威状态。
+- PRD-08：借鉴远程环境身份、作用域授权、撤销和服务端执行归属。
+- PRD-02：只把 ACP 记录为未来可选的 Agent Runtime 接入协议，不纳入当前模型 Provider 层。
+
+不照搬：
+- 不移植 T3 的 TypeScript/Effect/Electron 技术栈，也不把 Bot 的 Python Agent 内核替换成 T3。
+- 不把 T3 的 Provider/Agent 进程凭据模型与 Bot 的模型 Provider 凭据混为一谈。
+- 不默认允许 Agent 自动创建分支或提交/推送；Bot 的任务工作区策略必须服从用户明确的 Git 策略。本项目仓库当前只保留 main 与 testing，任何本项目开发操作不得自行创建其他分支。
+- 不把网络可达、RPC 登录或 ACP 连接当作工具授权；所有动作仍由 Bot Policy/Approval 在执行端复核。
+
+### 11.2 ARCO：逐步骤 Rubric 与进化评估
+
+参考：
+- [ARCO 论文](https://arxiv.org/abs/2606.21262)。
+- [ARCO 研究代码](https://github.com/zihangtian/ARCO)。
+
+ARCO 研究多步骤 Agent 的过程级奖励：针对每个动作生成自然语言评价标准，再按标准给出步骤分数，并研究评价标准/评分器与 Agent 策略共同演进。论文实验覆盖特定多跳问答任务和开源模型，不能据此推断其训练方案适用于所有 Bot 任务。
+
+可借鉴机制：
+- 把任务拆成可核验步骤，对每一步定义与当时上下文相关的评价标准，而非只给整个任务一个总分。
+- 对每一步记录目标、前置条件、预期证据、实际结果、失败类别和评价理由。
+- 评价标准应能随失败模式变化而更新，但必须版本化，并保留旧版本以便重算和对照。
+- 将步骤级评价与最终任务结果、真实 Artifact、用户审查相互校验，形成可解释的错误归因。
+
+Bot 的安全化落地：
+- PRD-09 V1 先采用规则评估器、结构化 Rubric、离线回放和人工复核；动态 Rubric 只能生成候选评价标准。
+- 维护固定的锚定评估集、已知反例、人工标注样本和策略版本，监测评价标准漂移、奖励投机及评分器退化。
+- 不允许 Agent 只凭自评或自生成 Rubric 证明自己成功；评分必须关联原始事件、工具回执、Artifact 和外部可验证证据。
+- 评估器与策略的变化分开记录；候选 Rubric 先影子评估/离线比较，通过阈值和人工批准后才可发布。
+- 不把论文中的强化学习、梯度训练、模型参数共同训练和高算力实验作为 Bot V1 前置依赖；未来若研究训练，必须单独建立数据授权、隔离实验、基线和回滚机制。
+
+### 11.3 Arco Design：企业级 UI 设计系统
+
+参考：
+- [Arco Design 官方组织](https://github.com/arco-design)。
+- [React 组件库](https://github.com/arco-design/arco-design)。
+- [Vue 组件库](https://github.com/arco-design/arco-design-vue)。
+- [官方资源索引](https://github.com/arco-design/awesome-arco)。
+
+Arco Design 提供 React、Vue 和移动端组件体系、可定制主题与设计资源；官方 React 仓库标注 MIT。可借鉴的是设计系统治理方式：统一 Design Tokens、组件语义、主题、组件级定制、可复用业务组件、无障碍和文档化示例。
+
+对 Bot 的采用：
+- PRD-07 建立 Bot 自己的设计 Token 与语义化组件层，统一颜色、间距、字体、状态、层级、圆角和动效；避免各页面硬编码视觉值。
+- 将常用 UI 组件、任务状态组件、审批组件、Artifact/Diff 视图和空/错误/加载状态沉淀为可复用组件。
+- 桌面端技术选型仍通过 PRD-07.1 Spike 决定；Arco React/Vue 是候选比较对象，不在本轮直接确定框架或增加依赖。
+- 采用前须复核目标版本、许可证、浏览器/Electron/目标平台支持、维护活跃度、依赖和无障碍质量。
+
+### 11.4 Kosmos Arco：受约束的生成式 UI
+
+参考：
+- [What is Arco](https://docs.kosmos.computer/guide/what-is-arco)。
+- [Generative Blocks](https://docs.kosmos.computer/guide/generative-blocks)。
+- [Block Registry](https://docs.kosmos.computer/reference/block-registry)。
+- [Standards Map](https://docs.kosmos.computer/reference/standards-map)。
+
+这里的 Arco 是 Kosmos 的生成式 UI 库，不是 Arco Design。其思路是把 Shell/工作区与 UI 组件词汇分离，Agent 只能从有类型、有 Schema 的组件/区块集合中组合界面；Registry Manifest 描述类型、参数 Schema、用途、适配规则、示例和渲染器，再由同一来源生成校验、JSON Schema、提示词词汇、文档与渲染映射。官方文档将统一 Block Registry 标为 planned，因此这里只作为架构方向，不视为成熟稳定依赖。
+
+对 Bot 的采用：
+- PRD-07 可规划受约束的 UI Block Registry：组件类型白名单、版本化 Schema、运行时校验、渲染器映射、尺寸/输入适配和 Golden Examples。
+- Agent 输出结构化 UI 描述，不直接输出可执行 HTML/JS/CSS；未知组件、越权绑定、非法参数和不允许的动作必须拒绝或降级为安全文本。
+- UI 数据绑定只能访问经 Application API 授权的只读数据或显式动作；界面声明不能绕过 Policy/Approval。
+- 将即时会话块与可持久化的用户应用/工作区分开管理，持久化内容需有版本、来源和权限。
+- 先交付静态组件和受控数据卡片；动态生成应用作为后续独立能力，不进入 V1 关键路径。
+
+### 11.5 统一采用矩阵
+
+| 参考 | 纳入 Bot 的设计 | 主要阶段 | 不直接采用 |
+| --- | --- | --- | --- |
+| T3 Code | 服务端执行权、类型化客户端契约、事务 Outbox、工作区/检查点、远程身份 | PRD-00/03/04/04.5/06/07/08 | T3 Runtime、Effect/TS 技术栈、默认自动 Git 操作 |
+| ACP（T3 接入方式） | 可选 Agent Runtime Adapter、版本协商、命令参数与权限边界 | PRD-02 后续 ADR | 把 ACP 当模型 Provider 协议 |
+| ARCO | 步骤级 Rubric、可解释评分、锚定集、评价版本演进 | PRD-06/09 | V1 强化学习训练、无人监督自我评分 |
+| Arco Design | Token、组件规范、主题和可复用 UI | PRD-07 | 未经 Spike 就锁定 React/Vue 或依赖版本 |
+| Kosmos Arco | Schema 驱动 Block Registry、运行时校验、适配与安全渲染 | PRD-07 后续 | 任意代码生成、未成熟 Registry 的直接依赖 |
+
+### 11.6 采用门槛与后续验证
+
+1. 参考不等于依赖；先提炼契约和验收标准，再决定是否引入源码/包。
+2. 任何代码复用前核验精确 commit、LICENSE、NOTICE、传递依赖、漏洞、维护状态和文件级版权。
+3. 新协议必须通过 Bot 自有 Adapter/Bridge，不能把第三方内部类型泄漏到领域层。
+4. 新 UI Block 必须有 Schema、权限声明、渲染测试、适配规则和安全失败行为。
+5. 评价器升级必须有锚定集、反例、评分漂移监控、人工审查和回滚。
+6. 本轮不改变 PRD-02.1、PRD-03 至 PRD-10 的实现状态；相关内容均为计划和后续 Spike/ADR 要求。
