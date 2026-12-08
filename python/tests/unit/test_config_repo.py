@@ -531,6 +531,20 @@ class ConfigRepositoryTests(unittest.TestCase):
             "direct-secret",
         )
 
+    def test_shared_secrets_path_rejects_a_different_encryption_key(self):
+        root = Path(self.temp.name)
+        config_root = root / "shared-config"
+        backend = EncryptedFileCredentialBackend(
+            config_root / "secrets.json",
+            SecureStore(config_root / "different-fernet.key"),
+        )
+        with self.assertRaisesRegex(ValueError, "必须使用同一加密密钥文件"):
+            ConfigRepository(
+                config_path=config_root,
+                cache_path=root / "shared-cache",
+                credential_backend=backend,
+            )
+
     def test_injected_file_backend_with_separate_path_remains_external(self):
         root = Path(self.temp.name)
         external_root = root / "external-backend"
