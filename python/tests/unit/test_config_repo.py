@@ -94,7 +94,12 @@ class ConfigRepositoryTests(unittest.TestCase):
 
     def test_legacy_config_without_routes_file_reads_as_empty(self):
         item = profile("legacy-no-routes")
-        self.repo.save_profile(item)
+        self.repo._ensure_config_dir()
+        self.repo._write_json(
+            self.repo.profiles_file,
+            [item.model_dump(mode="json", exclude_none=True)],
+        )
+        self.repo._write_json(self.repo.secrets_file, {})
         self.assertFalse(self.repo.routes_file.exists())
         self.assertEqual(self.repo.list_routes(), [])
         self.assertFalse(self.repo.routes_file.exists())
@@ -122,7 +127,7 @@ class ConfigRepositoryTests(unittest.TestCase):
             self.repo._write_json = original_write
 
         self.assertTrue(self.repo.journal_file.exists())
-        self.assertIsNone(self.repo.get_route(route.id))
+        self.assertEqual(self.repo.routes_file.read_text(encoding="utf-8"), "[]")
         recovered = self.repo.get_route(route.id)
         self.assertIsNotNone(recovered)
         self.assertEqual(recovered.profile_id, item.id)
