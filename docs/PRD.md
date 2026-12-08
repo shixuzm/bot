@@ -384,7 +384,7 @@ PRD-05 与 PRD-06 在 PRD-04 契约稳定后可并行，但 PRD-06 不依赖群�
 | 项目 | 已确认事实 | 尚未完成 / 限制 |
 | --- | --- | --- |
 | 工程基线 | Python 包结构、依赖锁定和 CI 已建立；CI 包含单元测试、存储/Provider 边界检查、MCP 自检与 pip-audit | CI 通过不等于所有产品功能已交付 |
-| Provider 与 Agent 执行 | ADR-001 已选定 PydanticAI 原生 OpenAI-compatible Provider 为唯一 Agent 执行路径；ModelRouter/ResolvedModel/ProviderRuntime 与 AgentRuntime/AgentSession 首轮实现，CI #468/#478 通过；CI #509 验证单个 Client 关闭失败后可保留并重试清理 | CLI/Worker/服务入口接线、Route/Gateway 持久化、结构化输出、真实业务工具、多轮历史、多 Client 并发关闭、高并发故障注入、模型目录/能力解析仍待完成 |
+| Provider 与 Agent 执行 | ADR-001 已选定 PydanticAI 原生 OpenAI-compatible Provider 为唯一 Agent 执行路径；ModelRouter/ResolvedModel/ProviderRuntime、AgentRuntime/AgentSession 与 BotApplication 组合入口首轮实现，CI #468/#478/#517 通过；CI #509 验证单个 Client 关闭失败后可保留并重试清理 | CLI/Worker/服务入口接线、Route/Gateway 持久化、结构化输出、真实业务工具、多轮历史、多 Client 并发关闭、高并发故障注入、模型目录/能力解析仍待完成 |
 | Bot Provider 契约 | Profile/Protocol、ModelRequest/Response/StreamEvent、ModelClient/ProviderAdapter 与不可变 AdapterRegistry 已实现并通过测试 | ModelClient/AdapterRegistry 不作为方案 A 的 Agent 必经调用层；不另建自定义 HTTP/SSE Agent 出站路径 |
 | 本地凭据 | Fernet 加密存储、CredentialBackend、ConfigRepository、并发保护、备份/恢复和可恢复密钥轮换已实现，相关安全专项近期 CI 通过 | PRD-02 整体仍未验收；外部 CredentialBackend 与 Profile 元数据的崩溃级跨资源恢复、缓存隔离和迁移审查仍需完成 |
 | MCP | MCP 工具清单自检已纳入 CI；AgentRuntime 已通过 PydanticAI 工具调用/续答测试 | 真实 MCP Server 挂载到正式 CLI/Worker 会话的端到端链路仍待验证 |
