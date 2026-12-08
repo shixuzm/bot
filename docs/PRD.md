@@ -647,8 +647,8 @@ V1 交付前至少满足：
 
 ### 16.2 Provider 双重抽象风险与决策门
 
-现有代码已定义 Bot 自有 ModelClient 与 ProviderAdapter 契约；PydanticAI 也有自己的 Model/Provider 扩展体系。项目已选定方案 A：由 Bot 在模型获取阶段完成 Profile/Route 校验、凭据读取与安全配置，再创建并持有 PydanticAI 原生 OpenAI-compatible Model/Provider；Agent Runtime 只使用这一执行路径。方案 B（PydanticAI 自定义 Model 桥接 Bot ModelClient）不是并行候选或自动回退，只在方案 A 被测试证明无法满足明确且不可规避的协议/安全要求时，才通过新 ADR 重新评估。当前原生 Spike 仅为对照基准，尚未完成 Bot 路由、凭据与资源边界验收。
-- Spike 后续工作是验证已选方案 A 与 Bot 边界的集成，不再把 A/B 当成平行待选实现；不得把原生对照 Spike 的通过误报为 Bot 统一调用路径完成。
+现有代码已定义 Bot 自有 ModelClient 与 ProviderAdapter 契约；PydanticAI 也有自己的 Model/Provider 扩展体系。项目已选定方案 A：由 Bot 在模型获取阶段完成 Profile/Route 校验、凭据读取与安全配置，再创建并持有 PydanticAI 原生 OpenAI-compatible Model/Provider；Agent Runtime 只使用这一执行路径。方案 B（PydanticAI 自定义 Model 桥接 Bot ModelClient）不是并行候选或自动回退，只在方案 A 被测试证明无法满足明确且不可规避的协议/安全要求时，才通过新 ADR 重新评估。当前方案 A 已完成首轮 Bot 集成：`providers/routing.py` 提供一次解析的 ModelRoute/ModelRouter/ResolvedModel；`bot.integrations.pydantic_ai_runtime.ProviderRuntime` 管理 PydanticAI Model、异步 API Key 回调、共享 Client 租约与单事件循环边界；`bot.application.agent_runtime.AgentRuntime/AgentSession` 是应用层唯一会话入口。CI #468/#478 已通过路由固定、Profile/凭据、工具调用/续答、普通/流式请求、共享 Client、取消一个流不影响兄弟会话和关闭保护测试。当前仍未接入 CLI/Worker/服务启动入口，Route/Gateway 持久化、结构化输出和生产高并发/故障注入验收待完成。
+- Spike 后续工作是继续验证方案 A 的生产装配与边界，不再把 A/B 当成平行待选实现；Agent 只能通过 `AgentRuntime.open_session(route)` 获取固定模型会话，`run()`/`run_stream()` 不允许覆盖模型；不得在 Agent 业务逻辑或通用 `providers` 层直接创建厂商 SDK Client。
 - 至少两个独立 Mock 服务端验证请求、响应、工具调用、流式结束、usage、取消、错误、自定义 Header、固定路由和资源所有权。
 - 记录 ADR、迁移影响和契约边界；方案 A 通过后进入正式 Runtime，方案 B 不得作为并行回退路径。
 - 保留 Bot 自有 Profile、路由、凭据和安全策略；Agent 不直接读取凭据。厂商 SDK 只能位于经 ADR 确认的受控执行边界内，不得被 Agent 业务逻辑直接调用。
