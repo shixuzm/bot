@@ -131,6 +131,30 @@ Storage 提供 Repository/事务能力；Domain 定义不依赖基础设施的�
 - 样本不足、指标冲突或证据不完整时，结论为 INCONCLUSIVE，不得发布。
 - 同一进化任务使用获取模型时确定的 ResolvedModel；后续分析/续答不重复路由，不因模型失败静默切换目标。
 
+### 5.4 逐步骤 Rubric 与过程级评估（ARCO 参考）
+
+进化引擎应支持过程级评估，但必须把“诊断评分”与“任务验收/权限决策”分开。ARCO 的研究启发是为每个动作定义上下文相关的自然语言标准，并对步骤逐项评价；Bot 采用其可解释性与版本化思想，不在 V1 复刻其策略/评分模型共同训练流程。
+
+**领域对象：**
+
+| 对象 | 最低字段 | 约束 |
+| --- | --- | --- |
+| StepRubric | rubric_id、schema_version、rubric_version、task_package_version、step_id、criteria、provenance、status、created_at | 标准必须绑定任务/步骤版本；来源可追溯；发布后不可原位修改 |
+| RubricCriterion | criterion_id、description、expected_evidence、failure_modes、severity、weight（可选） | 描述可观察条件；权重只用于诊断汇总，不得替代硬性验收条件 |
+| StepEvaluation | evaluation_id、attempt_id、step_id、rubric_ref、evaluator_version、criterion_results、evidence_refs、reasoning_summary、evaluated_at | 每项结果为 SATISFIED、NOT_SATISFIED 或 INCONCLUSIVE；必须引用原始事件、工具回执或 Artifact |
+| EvaluationSet | dataset_id、dataset_version、anchor_cases、negative_cases、holdout_cases、label_provenance | 样本、标签和分割版本固定；保留反例与困难样本 |
+| EvaluatorVersion | evaluator_id、version、method、model_ref（可空）、ruleset_hash、calibration_report | 规则、提示、模型和校准信息均可追溯；模型引用不得包含凭据 |
+
+**运行规则：**
+
+1. 先依据任务目标、步骤契约和可用证据生成候选 Rubric；候选标准由结构化 Schema 校验，并由规则或人工审核后冻结为某一版本。
+2. 步骤执行结束后再评价实际证据；Rubric 不得在看到结果后被静默改写。需要调整标准时，创建新版本并对同一锚定集重算，保留新旧结果。
+3. 每个 Criterion 必须能指向可观察证据。没有证据、证据冲突或评估器不可用时返回 INCONCLUSIVE，不得用模型自述补足。
+4. 步骤评分只用于错误定位、趋势分析和候选策略比较；不能单独证明任务成功、授予工具权限、通过审批或触发生产发布。最终验收仍遵循 PRD-06 的证据规则。
+5. 评估器不能只在自己生成的 Rubric 上自证正确。实验前冻结数据集、Rubric 版本、指标和阈值；使用独立锚定样本、负例、人工抽检及反奖励投机测试。
+6. V1 优先使用确定性规则与人工复核；模型可提出候选标准或解释，但不作为唯一裁判。评估器与被评估策略应尽可能独立；若使用同一模型，必须增加独立证据校验与盲测。
+7. 不将 ARCO 的强化学习、Rubric 模型梯度更新、策略共同训练或其特定数据/算力配置列为 Bot V1 依赖。未来训练研究须单独通过数据授权、可复现基线、隔离实验、漂移监控和回滚审查。
+
 ## 6. 自动化等级与发布权限
 
 进化引擎支持明确的自治等级，默认采用受监督模式：
@@ -176,7 +200,7 @@ E2 仅限白名单内、范围受限、可恢复的策略参数；不能修改�
 | 09.1 Experience Contract | 经验/诊断/提案/策略版本领域 Schema 与接口 | 版本化、来源可信度、脱敏、兼容和导入导出 |
 | 09.2 Experience Store | SQLite Repository、索引、保留/删除和关联引用 | 幂等写入、事务、迁移、备份恢复、用户隔离 |
 | 09.3 Diagnostics & Proposal | 规则化诊断、重复问题识别、结构化提案 | 证据追溯、反例保留、模型输出 Schema 校验 |
-| 09.4 Experiment & Evaluator | 离线回放、基线对比、指标和安全回归检查 | 固定评估集/阈值、不可判定处理、无生产副作用 |
+| 09.4 Experiment & Evaluator | 离线回放、基线对比、逐步骤 Rubric、指标和安全回归检查 | 固定评估集/阈值、Rubric/评估器版本可追溯、锚定集与负例、防奖励投机、不可判定处理、无生产副作用 |
 | 09.5 Policy & Strategy Registry | E0-E3 权限、策略版本、审批、发布和回滚 | 越权拒绝、摘要绑定、自动回滚、审计完整 |
 | 09.6 Bounded Evolution Loop | 事件触发、有限轮次、预算、暂停/恢复和监控 | 不无限循环、不重复执行、预算上限、失败不影响核心任务 |
 
@@ -209,5 +233,6 @@ E2 仅限白名单内、范围受限、可恢复的策略参数；不能修改�
 - Omarchy AI：持久任务、Worker 路由和基于实际产物的验收。
 - Mem0 / Letta / Graphiti / Cognee：记忆生命周期、来源和关系建模；V1 先用 SQLite 与自有契约，不引入向量/图数据库前置依赖。
 - Opik：实验追踪和评估思路；V1 先定义 Bot 自有 Evaluation/Trace Schema。
+- ARCO：逐步骤 Rubric、过程级奖励可解释性与 Rubric/评估器版本演进；V1 只采用离线规则评估、锚定集和人工复核，不引入其强化学习训练管线。
 
 任何参考实现都须重新核查仓库、维护状态、许可证、依赖和安全边界；不得因写入本计划书就视为批准引入。
