@@ -240,7 +240,7 @@ class ConfigRepository:
                 try:
                     self.credential_backend.delete_secret(profile_id, "api_key")
                     self.credential_backend.delete_secret(profile_id, "headers")
-                    self._commit_documents(new_metadata, secrets)
+                    self._commit_documents(new_metadata, secrets, new_routes)
                 except Exception as exc:
                     rollback_failures = self._restore_external_secrets(profile_id, previous)
                     if rollback_failures:
