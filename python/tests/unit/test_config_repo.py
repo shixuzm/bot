@@ -6,6 +6,7 @@ from threading import Event
 import tempfile
 import unittest
 from pathlib import Path
+from cryptography.fernet import Fernet
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
@@ -358,7 +359,12 @@ class ConfigRepositoryTests(unittest.TestCase):
                 self.assertTrue(repo.journal_file.exists())
                 self.assertEqual(repo.secure_store.key_file.read_bytes(), old_key)
                 journal_bytes = repo.journal_file.read_bytes()
+                rotation = json.loads(journal_bytes)["key_rotation"]
+                wrapped_new_key = Fernet(old_key).decrypt(
+                    rotation["new_key_wrapped_by_old"].encode("ascii")
+                )
                 self.assertNotIn(old_key, journal_bytes)
+                self.assertNotIn(wrapped_new_key, journal_bytes)
                 self.assertNotIn(credentials.api_key.encode("utf-8"), journal_bytes)
 
                 self.assertEqual(repo.get_credentials(item.id).api_key, credentials.api_key)
@@ -410,6 +416,35 @@ class ConfigRepositoryTests(unittest.TestCase):
         self.assertTrue(self.repo.journal_file.exists())
         self.assertEqual(self.repo.get_credentials(item.id).api_key, credentials.api_key)
         self.assertFalse(self.repo.journal_file.exists())
+
+    def test_key_rotation_fails_closed_if_current_key_matches_neither_transaction_key(self):
+        item = profile("rotation-unknown-key")
+        self.repo.save_profile(item, credentials=ProviderCredentials(api_key="unknown-key-secret"))
+        original_replace = self.repo.secure_store.replace_key_atomically
+
+        def fail_replace(*args, **kwargs):
+            raise OSError("simulated interruption")
+
+        self.repo.secure_store.replace_key_atomically = fail_replace
+        try:
+            with self.assertRaisesRegex(OSError, "simulated interruption"):
+                self.repo.rotate_encryption_key()
+        finally:
+            self.repo.secure_store.replace_key_atomically = original_replace
+
+        journal_before = self.repo.journal_file.read_bytes()
+        profiles_before = self.repo.profiles_file.read_bytes()
+        secrets_before = self.repo.secrets_file.read_bytes()
+        unknown_key = Fernet.generate_key()
+        self.repo.secure_store.key_file.write_bytes(unknown_key)
+
+        with self.assertRaisesRegex(ValueError, "密钥轮换事务无法验证"):
+            self.repo.get_credentials(item.id)
+
+        self.assertEqual(self.repo.secure_store.key_file.read_bytes(), unknown_key)
+        self.assertEqual(self.repo.journal_file.read_bytes(), journal_before)
+        self.assertEqual(self.repo.profiles_file.read_bytes(), profiles_before)
+        self.assertEqual(self.repo.secrets_file.read_bytes(), secrets_before)
 
     def test_key_rotation_rejects_corrupt_ciphertext_without_changing_key(self):
         item = profile("rotation-corrupt")
