@@ -704,6 +704,94 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ProviderRuntimeClosedError):
                 await agent_runtime.open_session(route)
 
+    async def test_agent_runtime_cancelling_one_stream_keeps_sibling_session_alive(self) -> None:
+        server = self.make_server("cancel-runtime-response")
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            repository = ConfigRepository(
+                config_path=Path(temporary_directory) / "config",
+                cache_path=Path(temporary_directory) / "cache",
+            )
+            profile = ProviderProfile(
+                name="cancel-runtime-profile",
+                protocol=ProviderProtocol.OPENAI_CHAT,
+                base_url=server.base_url,
+                models=[ModelMeta(model_id="mock-model")],
+                default_model_id="mock-model",
+            )
+            repository.save_profile(
+                profile,
+                credentials=ProviderCredentials(
+                    api_key="sk-cancel-runtime",
+                    headers={"X-Bot-Profile": "cancel-runtime"},
+                ),
+            )
+            provider_runtime = ProviderRuntime(repository)
+            agent_runtime = AgentRuntime(
+                ModelRouter(repository),
+                provider_runtime,
+            )
+
+            async with agent_runtime:
+                async with await agent_runtime.open_session(
+                    ModelRoute(profile_id=profile.id)
+                ) as session_a:
+                    async with await agent_runtime.open_session(
+                        ModelRoute(profile_id=profile.id)
+                    ) as session_b:
+                        self.assertEqual(provider_runtime.active_client_count, 1)
+                        self.assertEqual(provider_runtime.active_lease_count, 2)
+
+                        first_chunk_received = asyncio.Event()
+
+                        async def consume_cancelled_stream() -> None:
+                            async with session_a.run_stream("cancel-demo") as streamed:
+                                async for _chunk in streamed.stream_text(delta=True):
+                                    first_chunk_received.set()
+                                    await asyncio.sleep(10)
+
+                        task_a = asyncio.create_task(consume_cancelled_stream())
+                        task_b = None
+                        try:
+                            await asyncio.wait_for(first_chunk_received.wait(), timeout=2)
+                            task_b = asyncio.create_task(
+                                session_b.run("concurrent-normal")
+                            )
+                            received_both = await asyncio.to_thread(
+                                server.two_requests_received.wait,
+                                2,
+                            )
+                            self.assertTrue(received_both)
+
+                            task_a.cancel()
+                            with self.assertRaises(asyncio.CancelledError):
+                                await task_a
+
+                            sibling_result = await task_b
+                            self.assertEqual(
+                                sibling_result.output,
+                                "cancel-runtime-response",
+                            )
+
+                            # Releasing A after its stream cancellation must not
+                            # close the shared Client while session B still owns a lease.
+                            await session_a.aclose()
+                            self.assertEqual(provider_runtime.active_client_count, 1)
+                            after_release = await session_b.run("after-sibling-release")
+                            self.assertEqual(
+                                after_release.output,
+                                "cancel-runtime-response",
+                            )
+                            self.assertEqual(server.request_count, 3)
+                        finally:
+                            for task in (task_a, task_b):
+                                if task is not None and not task.done():
+                                    task.cancel()
+                            await asyncio.gather(
+                                *(task for task in (task_a, task_b) if task is not None),
+                                return_exceptions=True,
+                            )
+
     async def test_native_agent_executes_tool_calls_and_preserves_usage(self) -> None:
         server = self.make_server("unused")
         agent = self.make_agent(server, "profile-tools", "sk-test-tools")
