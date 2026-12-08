@@ -201,6 +201,70 @@ class ConfigRepositoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.repo.get_api_key(item.id)
 
+    def test_encrypted_key_backup_restores_existing_credentials_safely(self):
+        item = profile("backup-restore")
+        credentials = ProviderCredentials(
+            api_key="backup-api-secret",
+            headers={"X-Backup": "backup-header-secret"},
+        )
+        self.repo.save_profile(item, credentials=credentials)
+        key_file = self.repo.secure_store.key_file
+        original_key = key_file.read_bytes()
+        original_ciphertext = self.repo.secrets_file.read_bytes()
+        backup = Path(self.temp.name) / "fernet-key.backup.json"
+        passphrase = "correct horse battery staple"
+
+        self.repo.backup_encryption_key(backup, passphrase)
+        backup_bytes = backup.read_bytes()
+        self.assertNotIn(original_key, backup_bytes)
+        self.assertNotIn(b"backup-api-secret", backup_bytes)
+        self.assertNotIn(b"backup-header-secret", backup_bytes)
+        if sys.platform != "win32":
+            self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
+        with self.assertRaises(FileExistsError):
+            self.repo.backup_encryption_key(backup, passphrase)
+
+        key_file.unlink()
+        with self.assertRaisesRegex(ValueError, "口令错误或备份文件损坏"):
+            self.repo.restore_encryption_key_backup(
+                backup, "incorrect horse battery staple"
+            )
+        self.assertFalse(key_file.exists())
+        self.assertEqual(self.repo.secrets_file.read_bytes(), original_ciphertext)
+
+        self.repo.restore_encryption_key_backup(backup, passphrase)
+        self.assertEqual(key_file.read_bytes(), original_key)
+        restored = self.repo.get_credentials(item.id)
+        self.assertEqual(restored.api_key, credentials.api_key)
+        self.assertEqual(restored.headers, credentials.headers)
+        with self.assertRaises(FileExistsError):
+            self.repo.restore_encryption_key_backup(backup, passphrase)
+
+    def test_backup_from_another_profile_store_cannot_be_restored(self):
+        first = profile("backup-target")
+        self.repo.save_profile(first, credentials=ProviderCredentials(api_key="target-secret"))
+        original_ciphertext = self.repo.secrets_file.read_bytes()
+        self.repo.secure_store.key_file.unlink()
+
+        other_root = Path(self.temp.name) / "other"
+        other = ConfigRepository(
+            config_path=other_root / "config",
+            cache_path=other_root / "cache",
+        )
+        other_profile = profile("backup-source")
+        other.save_profile(
+            other_profile, credentials=ProviderCredentials(api_key="different-secret")
+        )
+        backup = other_root / "fernet-key.backup.json"
+        other.backup_encryption_key(backup, "correct horse battery staple")
+
+        with self.assertRaisesRegex(ValueError, "候选密钥无法解开"):
+            self.repo.restore_encryption_key_backup(
+                backup, "correct horse battery staple"
+            )
+        self.assertFalse(self.repo.secure_store.key_file.exists())
+        self.assertEqual(self.repo.secrets_file.read_bytes(), original_ciphertext)
+
     def test_missing_encryption_key_never_creates_replacement_or_overwrites_ciphertext(self):
         original = profile("original")
         self.repo.save_profile(
