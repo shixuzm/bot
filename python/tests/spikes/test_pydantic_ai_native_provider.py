@@ -227,6 +227,24 @@ class MockChatServer:
             f"data: {json.dumps(event)}\n\n".encode("utf-8")
             for event in events
         ]
+        if "cancel-demo" in prompt:
+            # A small write can succeed after peer closure because bytes may still fit
+            # in the TCP send buffer. Keep writing bounded large chunks so a leaked
+            # response stream becomes observable as a broken pipe/reset.
+            encoded.extend(
+                f"data: {json.dumps({
+                    'id': 'chatcmpl-stream',
+                    'object': 'chat.completion.chunk',
+                    'created': 1_700_000_000,
+                    'model': 'mock-model',
+                    'choices': [{
+                        'index': 0,
+                        'delta': {'content': 'x' * 65536},
+                        'finish_reason': None,
+                    }],
+                })}\n\n".encode("utf-8")
+                for _ in range(128)
+            )
         encoded.append(b"data: [DONE]\n\n")
         body_length = sum(len(item) for item in encoded)
 
@@ -246,7 +264,8 @@ class MockChatServer:
                 handler.close_connection = True
                 return
             if "cancel-demo" in prompt:
-                time.sleep(1.2)
+                # Let the test cancel the consumer, then probe the peer connection.
+                time.sleep(0.2)
             for item in encoded[1:]:
                 handler.wfile.write(item)
                 handler.wfile.flush()
