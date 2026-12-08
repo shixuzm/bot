@@ -1,6 +1,6 @@
 # PRD-02：Provider 接入与本地凭据存储实施计划
 
-> **状态（2026-12-08）：** PRD-02.1 内部契约审查已完成；PRD-02.2 不可变 Adapter Registry 已实现并通过 CI。PRD-02.3-A 已通过 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Model/Provider；CI #441 已验证 Bot Profile/凭据注入、API Key 轮换/撤销与固定目标快照子集；CI #468 已验证首轮 ModelRoute/ModelRouter/ResolvedModel/ProviderRuntime 实现、共享 Client 租约与事件循环隔离。相关实现位于 `providers/routing.py` 与 `bot/integrations/pydantic_ai_runtime.py`。AgentRuntime/AgentSession 应用层入口已初步实现并通过 CI #478；CI #509 已通过共享 Client 关闭失败保留资源及 Runtime 重试清理测试；CLI/Worker/服务启动入口接线、持久化 Route/Gateway 目标和完整生命周期压力回归仍未完成；Agent 不再计划自建独立 HTTP/SSE Adapter；模型目录和能力解析仍未实现。本地加密凭据存储与 ConfigRepository 的安全、恢复和一致性边界继续按本计划专项验收。
+> **状态（2026-12-08）：** PRD-02.1 内部契约审查已完成；PRD-02.2 不可变 Adapter Registry 已实现并通过 CI。PRD-02.3-A 已通过 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Model/Provider；CI #441 已验证 Bot Profile/凭据注入、API Key 轮换/撤销与固定目标快照子集；CI #468 已验证首轮 ModelRoute/ModelRouter/ResolvedModel/ProviderRuntime 实现、共享 Client 租约与事件循环隔离。相关实现位于 `providers/routing.py` 与 `bot/integrations/pydantic_ai_runtime.py`。AgentRuntime/AgentSession 与 BotApplication 组合入口已实现并通过 CI #478/#517；CI #509 已通过共享 Client 关闭失败保留资源及 Runtime 重试清理测试；CLI/Worker/服务启动入口接线、持久化 Route/Gateway 目标和完整生命周期压力回归仍未完成；Agent 不再计划自建独立 HTTP/SSE Adapter；模型目录和能力解析仍未实现。本地加密凭据存储与 ConfigRepository 的安全、恢复和一致性边界继续按本计划专项验收。
 > **前置基线：** PRD-01 已完成。
 > **内部存储边界：** 本地加密 Profile、凭据后端与远程缓存纳入 PRD-02 统一验收范围。
 > **产品需求：** [项目总 PRD](PRD.md)。
@@ -232,7 +232,7 @@ PRD-02 完成后应具备：
 
 ### PRD-02.4：Model Router、Provider Factory 与 ResolvedModel
 
-已实现首轮 ModelRoute、ModelRouter、不可变 ResolvedModel、ProviderRuntime/ModelLease，以及应用层 AgentRuntime/AgentSession。正式 Agent 会话通过 `AgentRuntime.open_session(route)` 创建：Router 在打开会话时解析一次，Runtime 获取模型租约，AgentSession 固定使用该模型；`run()`/`run_stream()` 不允许覆盖模型。
+已实现首轮 ModelRoute、ModelRouter、不可变 ResolvedModel、ProviderRuntime/ModelLease，以及应用层 AgentRuntime/AgentSession/BotApplication 组合入口。正式 Agent 会话通过 `AgentRuntime.open_session(route)` 创建：Router 在打开会话时解析一次，Runtime 获取模型租约，AgentSession 固定使用该模型；`run()`/`run_stream()` 不允许覆盖模型。
 
 后续交付：
 - Route 持久化、ProviderProfile/GatewayProfile 两种目标类型及目标模型映射。
@@ -566,6 +566,7 @@ Spike 必须覆盖：
 - 新增 `bot/integrations/pydantic_ai_runtime.py`：Runtime 根据 ResolvedModel 创建 PydanticAI Model；同一目标快照共享 AsyncOpenAI Client，按租约计数在最后一个租约释放后关闭；单个 Runtime 固定绑定一个事件循环，跨循环使用明确拒绝。
 - API Key 每次请求经异步凭据回调读取；自定义 Header 在 Client 创建时快照，更新 Header 需显式重新解析并创建新租约。自定义 Header 不允许覆盖内置认证头，以免绕过 API Key 轮换/撤销。
 - CI #478：应用层 `bot.application.agent_runtime.AgentRuntime` 与 `AgentSession` 通过端到端测试。会话只解析一次 Route；工具调用/续答、普通请求和流式请求复用同一固定模型；Profile 更新只影响新会话；流未结束时禁止释放 Session；取消一个流不会取消共享 Client 上的兄弟会话；活动 Session 阻止 Runtime 提前关闭。
+- CI #517：新增 `BotApplication` 组合入口，验证持久化 Route 到 AgentSession 的完整装配；关闭请求会阻止新会话，但不会取消已有会话；已有会话释放租约后可完成最终关闭。110 项测试、Provider 边界检查、MCP 自检、漏洞审计和许可证清单全部通过。
 - CI #509：修复共享 Client 关闭失败后的资源追踪；关闭失败时保留资源记录、阻止新租约，并允许 Runtime 重试清理。新增失败两次、第三次关闭成功的故障注入测试；109 项单元测试、Provider 边界检查、MCP 自检、漏洞审计和许可证清单全部通过。
 - AgentSession 不允许在单次 `run()`/`run_stream()` 或 `agent_options` 中覆盖 model；应用层只通过 `AgentRuntime.open_session(route)` 获取会话，避免重新引入第二个模型选择入口。
 - 同一 PydanticAI Model 在 API Key 轮换后，通过 OpenAI SDK 3.65.0 的异步 API-key provider 按请求读取新 Key；凭据撤销时在发出 HTTP 请求前失败关闭。
