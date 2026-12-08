@@ -144,6 +144,7 @@ class AgentRuntime:
         self._model_router = model_router
         self._provider_runtime = provider_runtime
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._closing = False
         self._closed = False
 
     def _assert_loop(self) -> None:
@@ -163,8 +164,8 @@ class AgentRuntime:
     ) -> AgentSession:
         """Resolve once, acquire one lease, then pin the Agent to that Model."""
         self._assert_loop()
-        if self._closed:
-            raise ProviderRuntimeClosedError("AgentRuntime 已关闭")
+        if self._closed or self._closing:
+            raise ProviderRuntimeClosedError("AgentRuntime 已关闭或正在关闭")
 
         options = dict(agent_options or {})
         if "model" in options:
@@ -183,14 +184,17 @@ class AgentRuntime:
         self._assert_loop()
         if self._closed:
             return
-        # ProviderRuntime rejects shutdown while any AgentSession still owns a lease.
+        # Once shutdown is requested, reject new sessions even if active leases
+        # require the caller to retry aclose() after existing sessions finish.
+        self._closing = True
         await self._provider_runtime.aclose()
         self._closed = True
+        self._closing = False
 
     async def __aenter__(self) -> AgentRuntime:
         self._assert_loop()
-        if self._closed:
-            raise ProviderRuntimeClosedError("AgentRuntime 已关闭")
+        if self._closed or self._closing:
+            raise ProviderRuntimeClosedError("AgentRuntime 已关闭或正在关闭")
         return self
 
     async def __aexit__(self, exc_type, exc, traceback) -> None:

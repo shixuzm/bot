@@ -686,9 +686,6 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(after_update.output, "runtime-profile-a")
                     self.assertEqual(reader.calls, 1)
 
-                    with self.assertRaises(ActiveProviderLeasesError):
-                        await agent_runtime.aclose()
-
                 # A new session explicitly resolves the changed Profile once.
                 async with await agent_runtime.open_session(route.id) as next_session:
                     self.assertEqual(reader.calls, 2)
@@ -704,6 +701,47 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
 
             with self.assertRaises(ProviderRuntimeClosedError):
                 await agent_runtime.open_session(route)
+
+    async def test_agent_runtime_shutdown_blocks_new_sessions_without_cancelling_existing(self) -> None:
+        server = self.make_server("agent-runtime-shutdown-response")
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            repository = ConfigRepository(
+                config_path=Path(temporary_directory) / "config",
+                cache_path=Path(temporary_directory) / "cache",
+            )
+            profile = ProviderProfile(
+                name="agent-runtime-shutdown-profile",
+                protocol=ProviderProtocol.OPENAI_CHAT,
+                base_url=server.base_url,
+                models=[ModelMeta(model_id="mock-model")],
+                default_model_id="mock-model",
+            )
+            repository.save_profile(
+                profile,
+                credentials=ProviderCredentials(api_key="sk-agent-runtime-shutdown"),
+            )
+            route = repository.save_route(ModelRoute(profile_id=profile.id))
+            agent_runtime = AgentRuntime(
+                ModelRouter(repository, route_reader=repository),
+                ProviderRuntime(repository),
+            )
+
+            session = await agent_runtime.open_session(route.id)
+            with self.assertRaises(ActiveProviderLeasesError):
+                await agent_runtime.aclose()
+
+            # Shutdown blocks new sessions but does not cancel an existing one.
+            with self.assertRaises(ProviderRuntimeClosedError):
+                await agent_runtime.open_session(route.id)
+
+            result = await session.run("agent-runtime-shutdown-existing-session")
+            self.assertEqual(result.output, "agent-runtime-shutdown-response")
+
+            await session.aclose()
+            await agent_runtime.aclose()
+            with self.assertRaises(ProviderRuntimeClosedError):
+                await agent_runtime.open_session(route.id)
 
     async def test_agent_runtime_cancelling_one_stream_keeps_sibling_session_alive(self) -> None:
         server = self.make_server("cancel-runtime-response")
