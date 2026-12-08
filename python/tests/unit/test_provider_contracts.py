@@ -103,21 +103,33 @@ class UsageInfoTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             UsageInfo(prompt_tokens=10, completion_tokens=5, total_tokens=14)
 
-    def test_missing_usage_fields_are_not_inferred(self) -> None:
+    def test_missing_usage_fields_remain_unknown(self) -> None:
         prompt_only = UsageInfo(prompt_tokens=10)
         completion_only = UsageInfo(completion_tokens=5)
         total_only = UsageInfo(total_tokens=15)
+        empty = UsageInfo()
 
         self.assertEqual(prompt_only.model_dump(), {
-            "prompt_tokens": 10, "completion_tokens": 0, "total_tokens": 0,
+            "prompt_tokens": 10, "completion_tokens": None, "total_tokens": None,
         })
-        self.assertEqual(completion_only.total_tokens, 0)
-        self.assertEqual(total_only.prompt_tokens, 0)
-        self.assertEqual(total_only.completion_tokens, 0)
+        self.assertIsNone(completion_only.prompt_tokens)
+        self.assertIsNone(completion_only.total_tokens)
+        self.assertIsNone(total_only.prompt_tokens)
+        self.assertIsNone(total_only.completion_tokens)
+        self.assertIsNone(empty.prompt_tokens)
+        self.assertIsNone(empty.completion_tokens)
+        self.assertIsNone(empty.total_tokens)
 
-    def test_explicit_zero_usage_is_valid(self) -> None:
+    def test_explicit_zero_usage_is_valid_and_distinct_from_missing(self) -> None:
         usage = UsageInfo(prompt_tokens=0, completion_tokens=0, total_tokens=0)
         self.assertEqual(usage.total_tokens, 0)
+        self.assertIsNone(UsageInfo().total_tokens)
+
+    def test_explicit_null_usage_fields_remain_unknown(self) -> None:
+        usage = UsageInfo(prompt_tokens=10, completion_tokens=None, total_tokens=None)
+        self.assertEqual(usage.prompt_tokens, 10)
+        self.assertIsNone(usage.completion_tokens)
+        self.assertIsNone(usage.total_tokens)
 
 
 class CredentialContractTests(unittest.TestCase):
