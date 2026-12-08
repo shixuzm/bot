@@ -5,7 +5,7 @@
 > **当前仓库：** `shixuzm/bot`（私有仓库）  
 > **当前阶段基线（2026-12-08）：** PRD-00、PRD-01 已完成；PRD-02.1 的基础契约代码已落地并纳入 CI 边界检查，尚未完成切片验收；Provider HTTP Adapter、Registry、Factory、模型目录和能力解析尚未实现。本地凭据安全专项已完成近期代码与 CI 验证，但 PRD-02 整体仍未验收。PRD-09 已定义底层自我迭代进化引擎的架构与实施计划，尚未实现；PRD-10 已定义底层知识库引擎的架构与实施计划，尚未实现。开源依赖许可证清单已由 CI 生成并作为构建产物保存；人工逐项核对尚未完成。
 > **状态：** V1 产品需求基线；不代表所有功能已经实现。  
-> **配套文档：** [PRD-00 产品基础与架构边界](PRD-00.md) · [PRD-01 Python 项目骨架交付记录](PRD-01.md) · [PRD-02 Provider 接入层计划](PRD-02.md) · [PRD-03 任务与人工审查计划](PRD-03.md) · [PRD-04 Worker 执行计划](PRD-04.md) · [PRD-09 底层自我迭代进化引擎](PRD-09.md) · [PRD-10 底层知识库引擎](PRD-10.md) · [开源项目调研与复用决策](OPEN_SOURCE_RESEARCH.md)。
+> **配套文档：** [PRD-00 产品基础与架构边界](PRD-00.md) · [PRD-01 Python 项目骨架交付记录](PRD-01.md) · [PRD-02 Provider 接入层计划](PRD-02.md) · [PRD-03 任务与人工审查计划](PRD-03.md) · [PRD-04 Worker 执行计划](PRD-04.md) · [PRD-04.5 Worker 进程隔离](PRD-04.5.md) · [PRD-05 内部协作消息](PRD-05.md) · [PRD-06 结果汇聚与证据](PRD-06.md) · [PRD-07 桌面应用](PRD-07.md) · [PRD-08 远程 Worker](PRD-08.md) · [PRD-09 底层自我迭代进化引擎](PRD-09.md) · [PRD-10 底层知识库引擎](PRD-10.md) · [开源项目调研与复用决策](OPEN_SOURCE_RESEARCH.md)。
 
 ---
 
@@ -509,11 +509,12 @@ V1 交付前至少满足：
 
 ## 13. 仓库与 Git 工作规则
 
-1. `main` 是唯一长期分支，也是唯一正式开发和发布分支。
-2. 正式开发直接提交 `main`；不要求创建 GitHub Pull Request。
-3. 未经用户明确要求，不创建任何新分支；功能开发、文档整理和常规测试均直接在 `main` 上进行。
-4. 不擅自删除现有分支；如需清理既有分支，先检查是否含有未合并的有效修改并取得用户明确授权。
-5. 每个阶段先审查，再实施；测试实际运行；通过验收后才能标记完成。
+1. `main` 是正式主线；`testing` 是长期测试专用分支。
+2. 所有测试验证在 `testing` 进行；验收通过后再按明确步骤更新 `main`。
+3. 不得擅自创建、删除或改名任何分支；尤其不得删除 `testing`。任何分支变更必须先审查并取得用户明确授权。
+4. 每次 Git 写入前合并执行自检与项目审查，确认工作区/分支状态、差异、影响文件、敏感信息、测试和文档一致性。
+5. 不要求创建 GitHub Pull Request；PRD-00、PRD-01 等是项目阶段编号。
+6. 阶段状态必须依据真实代码、测试和审查结果更新，不以文档写完代替功能完成。
 
 ## 14. 开源与发布策略
 
@@ -763,7 +764,7 @@ V1 交付前至少满足：
 | 项目 | 重点参考内容 | Bot 映射 | 当前决策 |
 | --- | --- | --- | --- |
 | [SemaClaw](https://github.com/midea-ai/SemaClaw) | 四层扩展（MCP/Subagents/Skills/Hooks）、默认关闭的插件市场、权限桥、DAG Teams、声明式 Workflow | PRD-00 插件边界；PRD-03 审批；PRD-04 Worker；未来 PRD-05/06.5 | MIT 根许可证已读取；只拆解机制，不引入其 Node Runtime 或完整个人 Agent 平台 |
-| [DeepClaw](https://github.com/shell-nlp/deepclaw) | FastAPI + AG-UI 入口、LangGraph checkpoint、Agent/RAG 统一运行、人工审批和多渠道接入 | PRD-00 API/事件边界；PRD-03 审批；PRD-06.5 UI 事件 | Apache-2.0 根许可证已读取；整体依赖栈较重，作为架构对照，不替换 PydanticAI |
+| [DeepClaw](https://github.com/shell-nlp/deepclaw) | FastAPI + AG-UI 入口、LangGraph checkpoint、Agent/RAG 统一运行、人工审批和多渠道接入 | PRD-00 API/事件边界；PRD-03 审批；PRD-07 UI 事件 | Apache-2.0 根许可证已读取；整体依赖栈较重，作为架构对照，不替换 PydanticAI |
 | [ContextForge](https://github.com/IBM/mcp-context-forge) | MCP/A2A/REST/gRPC 注册与代理、治理、发现、插件和 OpenTelemetry | 未来协议 Gateway/Adapter | Apache-2.0 根许可证已读取；V1 不部署独立 Gateway，不将内部领域模型绑定其数据结构 |
 | [E2B Runtime](https://github.com/e2b-dev/runtime) | Firecracker microVM、控制面/数据面、快照恢复和不可信代码执行 | PRD-04.5 沙箱评估 | Apache-2.0 根许可证已读取；基础设施规模较大，仅作隔离威胁模型和未来后端参考 |
 | [Skyvern](https://github.com/Skyvern-AI/skyvern) | 浏览器视觉自动化、网页工作流和浏览器任务编排 | 未来浏览器 Tool/Adapter | 根 LICENSE 为 AGPL-3.0；优先只借鉴公开架构与测试思路，代码复用须先评估 AGPL 义务 |
