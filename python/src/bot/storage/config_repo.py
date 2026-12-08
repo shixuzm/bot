@@ -4,6 +4,7 @@ import json
 import os
 import re
 import tempfile
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -254,7 +255,12 @@ class ConfigRepository:
 
     def _uses_file_backend(self):
         from .credential_backend import EncryptedFileCredentialBackend
-        return isinstance(self.credential_backend, EncryptedFileCredentialBackend)
+        return (
+            isinstance(self.credential_backend, EncryptedFileCredentialBackend)
+            and self.credential_backend.path.resolve() == self.secrets_file.resolve()
+            and self.credential_backend.secure_store.key_file.resolve()
+            == self.secure_store.key_file.resolve()
+        )
 
     def _restore_external_secrets(self, profile_id, previous):
         # 回滚时必须区分恢复旧值与删除新建值；空值通过 delete_secret 清理。
@@ -297,9 +303,16 @@ class ConfigRepository:
             return None
         return self._read_json(path, {}).get("payload")
 
+    @contextmanager
     def _locked(self):
         self._ensure_config_dir()
-        return portalocker.Lock(str(self.lock_file), mode="a+", timeout=15)
+        with portalocker.Lock(str(self.lock_file), mode="a+", timeout=15):
+            if self._uses_file_backend():
+                # Lock order is always repository lock, then credential file lock.
+                with self.credential_backend._locked():
+                    yield
+            else:
+                yield
 
     def _commit_documents(self, metadata, secrets):
         # 日志先持久化；任一文件替换中断后，下次访问会将两份目标文档补齐。
