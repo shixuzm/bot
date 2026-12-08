@@ -594,6 +594,7 @@ Agent Autoloop 的安全说明明确区分规则提示与实际权限边界：`a
 - [T3 Code Provider 架构与适配规则](https://github.com/pingdotgg/t3code/blob/main/docs/internals/03_providers.md)。
 - [T3 Code Connection Runtime](https://github.com/pingdotgg/t3code/blob/main/docs/internals/09_connection-runtime.md)。
 - [T3 Code Environment Auth](https://github.com/pingdotgg/t3code/blob/main/docs/internals/04_environment-auth.md)。
+- 本轮源码核对基线：T3 Code `v0.1.15` 发布准备提交 `d6af543d8fe027daae8034d1edc6daa10ba3768b`（2026-12-08）；引用的 `main` 源码会继续变化，正式复用前必须重新固定 tag/commit。
 
 可借鉴机制：
 
@@ -605,6 +606,10 @@ Agent Autoloop 的安全说明明确区分规则提示与实际权限边界：`a
 6. **检查点与工作区隔离。** 每个任务/会话可拥有隔离工作区；快照不应为了保存状态污染用户分支。恢复工作区时必须同时考虑 Agent 会话是否能够回滚。
 7. **远程环境是独立信任边界。** 远程访问使用明确身份、认证通道、环境归属和撤销机制；网络连通不等于拥有执行权限。
 8. **外部 Agent 协议单独适配。** T3 的 ACP 用于控制外部编码 Agent；它不是模型 Provider API，也不替代 Bot 的 ModelRequest/Response/StreamEvent 契约。ACP 版本协商、命令参数数组、Agent 安装来源审查和权限模式值得作为未来 AgentRuntimeAdapter 的参考。
+9. **事务实现已在源码中交叉验证。** `apps/server/src/orchestration-v2/EventSink.ts` 的 `commitCommand` 路径先通过 CommandReceiptStore 对 commandId 做幂等预留，再写入规范化事件、应用投影、写入 Outbox、更新回执，并在事务提交后发布事件/唤醒副作用 Worker。重复 commandId 返回既有回执和事件，不重复执行写入。
+10. **副作用 Worker 的恢复与租约。** `apps/server/src/orchestration-v2/EffectWorker.ts` 显示 Worker 领取 Outbox 任务后通过 workerId/租约限制结算权，执行失败按次数与退避策略 retry，失去租约不能擅自完成；部分进程绑定副作用在无法安全重试时进入终态失败/恢复处理。单线程中的运行中副作用会阻塞后续副作用，属于 T3 的线程级顺序语义，不能直接转成 Bot 的并发任务取消策略。
+11. **命令回执语义必须清晰。** 持久化 ACK 代表命令意图已被接收/提交，不代表 Provider、检查点或 Git 等外部效果已完成；Bot 应分别暴露 CommandReceipt、Effect 状态和最终 Task/Attempt 状态。
+12. **实现参考不等于依赖。** T3 使用 TypeScript/Effect/SQLite 等自身技术栈；Bot 只吸收事务边界、幂等键、Outbox、租约、回放和状态机不变量，继续以 Python 自有契约实现。
 
 9. **Provider 能力与实例隔离。** T3 的 Provider 专项要求只声明上游真实支持的能力，不伪造 rollback/steering/approval 等行为；账户、会话、目录和凭据按 Provider 实例隔离，不能只按 Driver 类型共享状态。
 10. **协议回放优先于猜测。** 使用真实脱敏 transcript 回放真实 Adapter、Orchestrator 与 Projection；手写协议帧只适合纯逻辑和异常边界测试。健康探测不得意外启动会话、Hook、MCP Server 或登录流程。
