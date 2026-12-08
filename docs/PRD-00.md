@@ -424,6 +424,8 @@ Policy 是内核统一授权决策接口，不由 Agent、Worker、UI、消息�
 - Approval 是对特定动作的额外人工授权，不等同于 Policy allow；执行端必须同时验证当前 Policy 和有效 Approval。
 - Approval 绑定操作者 Principal、TaskPackageVersion/content digest、动作与目标资源摘要、授权主体/执行范围、策略版本、有效期和一次性 nonce。影响授权的任何变化都使其失效。
 - 向 Agent/Worker/remote_node 委托能力时使用范围受限、短时效、可撤销的 Capability Grant；委托不能扩大原主体权限，也不能转授未授予的能力。
+- Capability Grant 至少绑定 grant_id、issuer Principal、subject Principal、audience/service、允许的 action/resource、task/version/run/attempt（适用时）、policy_version、issued_at/expiry、一次性 nonce 或 jti、parent_grant_id 和撤销状态。
+- Grant 采用不可伪造的内核签名令牌或服务端不透明引用；禁止调用方自造字段、长期通用 bearer token 或跨任务/Attempt 重用。每次使用时校验 audience、有效期、撤销状态和当前 Policy；日志只记录 grant_id/摘要，不记录可重放秘密。
 - 执行前及关键副作用发生前重新授权；不能只在任务创建时做一次检查。拒绝、撤销和策略变化必须可审计。
 
 PRD-03 定义 V1 Policy/Approval 的领域契约和本地操作者语义；PRD-04/04.5/05/08/09/10 只能调用该契约或其版本化扩展，不得绕过。新增权限维度通过兼容扩展增加，不得静默放宽默认策略。
