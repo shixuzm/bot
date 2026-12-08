@@ -16,7 +16,7 @@ from providers.errors import (
     UnsupportedProtocolError,
 )
 from providers.routing import ResolvedModel
-from providers.runtime import ProviderRuntime
+from bot.integrations.pydantic_ai_runtime import ProviderRuntime
 
 
 class FakeCredentialReader:
