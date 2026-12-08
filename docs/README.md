@@ -133,7 +133,7 @@ bot/
 
 ## 自检入口
 
-Python Agent 骨架：
+旧版 `.env` 配置读取自检（不创建 SDK 客户端、不发起模型请求）：
 
 ```bash
 cd python && .venv/bin/python src/hello_agent.py
