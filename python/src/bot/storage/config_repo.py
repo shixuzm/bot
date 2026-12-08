@@ -80,6 +80,10 @@ class ConfigRepository:
             )
             api_key_value = credentials.api_key if credentials is not None else api_key
             if self._uses_file_backend():
+                if secrets and not self.secure_store.key_file.exists():
+                    raise ValueError(
+                        "本地加密密钥缺失且已有凭据密文；拒绝创建新密钥或修改现有凭据"
+                    )
                 record = secrets.get(profile.id, {})
                 if not isinstance(record, dict):
                     raise ValueError(f"Profile 凭据记录结构损坏: {profile.id}")
