@@ -178,14 +178,24 @@ class StreamEventTests(unittest.TestCase):
             error_code="provider_response_error",
             error_message=f"upstream failed with Authorization: Bearer {secret}",
         )
-        self.assertNotIn(secret, repr(event))
-        self.assertNotIn(secret, str(event.model_dump(mode="json")))
-        self.assertNotIn(secret, event.model_dump_json())
+        for rendered in (
+            repr(event),
+            str(event.model_dump(mode="json")),
+            event.model_dump_json(),
+        ):
+            self.assertNotIn(secret, rendered)
+            self.assertNotIn("Authorization", rendered)
 
         payload = normalize_stream_event(event)
         self.assertEqual(payload["error_code"], "provider_response_error")
         self.assertEqual(payload["error_message"], "模型服务返回无效响应")
         self.assertNotIn(secret, str(payload))
+        self.assertNotIn("Authorization", str(payload))
+
+        unknown_payload = normalize_stream_event(
+            ModelStreamEvent(type="error", error_code="unknown_upstream_code")
+        )
+        self.assertEqual(unknown_payload["error_message"], "模型服务请求失败")
 
         normal_payload = normalize_stream_event(
             ModelStreamEvent(type=StreamEventType.TEXT_DELTA, text_delta="hi")
