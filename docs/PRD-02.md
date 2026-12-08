@@ -516,6 +516,8 @@ Spike 必须覆盖：
 
 - 若选方案 A：PydanticAI Model/Provider 是 Agent 唯一执行入口；Bot Router/Factory/ResolvedModel 负责固定目标、凭据引用和生命周期。必须明确 ModelClient 是被重新定位为其他内部消费者的可选端口，还是不再作为 Agent Runtime 的必经层；不得再为 Agent 保留第二个直连 SDK 入口。
 - 若选方案 B：PydanticAI Agent 只调用自定义 Model；自定义 Model 只调用 Bot ModelClient；ModelClient 只调用已解析 Adapter。Bot ModelClient 成为唯一模型出站端口。必须先扩展当前纯文本契约，支持工具调用、工具结果、结构化输出、流式工具增量和终态映射；不能丢弃 PydanticAI 消息部件。
+- **当前契约的实际阻断点：** ChatMessage.content 目前只有字符串；ModelRequest 只有 model_id/messages/temperature/max_tokens；ModelResponse 只有字符串 content 与 finish_reason/usage；ModelStreamEvent 只有 start/text_delta/usage/end/error。当前契约没有工具定义、工具调用 ID/参数、工具结果关联、结构化输出 Schema、多模态 content parts 或流式工具调用增量。故方案 B 现在无法无损承载 PydanticAI Agent 的完整工具调用与续答；这不是方案 A 的阻断项，也不能通过把 JSON 塞进 content 文本来绕过。
+- 若未来选择方案 B，必须先定义向后兼容的契约扩展：保留现有纯文本构造方式；增加有版本边界的内容部件、工具定义/选择、assistant tool calls、tool result、结构化输出约束、流式工具增量与终态；为未知部件定义拒绝/降级策略；为每项新增字段提供序列化兼容测试。只有扩展完成后才实现 PydanticAI 自定义 Model 桥接。
 - 两种方案都必须由 Bot 在模型获取阶段解析一次 Route，并固定 ResolvedModel；不能在每次 Agent 请求中重新选择 Route。
 - 两种方案都必须保证凭据不进入 Agent Prompt、普通序列化、日志或异常；Agent 不能直接读取 CredentialBackend。
 - 两种方案都必须保证共享 HTTP Client 的所有权唯一，Agent/Model 退出不能关闭其他 Agent 仍在使用的共享资源。
