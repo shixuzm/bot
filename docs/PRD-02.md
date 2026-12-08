@@ -602,7 +602,9 @@ PydanticAI Agent Runtime
 - ModelClient 的 chat/stream 调用协议不因此被强制增加 close/aclose；资源释放属于 Runtime/资源句柄契约。若 Spike 证明某种 Adapter 需要独立客户端生命周期，再定义独立可选生命周期接口，避免让所有调用方承担不必要的强制方法。
 - 验证 Model/Provider/HTTP Client 的异步并发安全；不能证明安全时使用受控串行化或独立实例。
 - 取消、超时、异常和流中断路径必须关闭响应流并释放连接；关闭 Agent 不得遗留后台任务。由 Runtime 执行最终资源释放时，必须处理取消期间的清理，避免清理任务被取消而遗留连接。
-- PydanticAI 2.77.0 的基线行为：Agent async context manager 会进入静态 Model；Model 会进入 Provider；Provider 只关闭自己创建的 HTTP Client。传入外部 HTTP Client 时，外部所有者负责关闭。Spike 必须以锁定版本运行回归测试，不能把最新版文档的行为直接视为锁定版本契约。
+- PydanticAI 2.79.0 的基线行为：Agent async context manager 会进入静态 Model；Model 会进入 Provider；Provider 只关闭自己创建的 HTTP Client。传入外部 HTTP Client 时，外部所有者负责关闭。与 2.77.0 相比，Provider `__aexit__` 现在通过取消屏蔽保护引用计数递减和自有 Client 关闭；Agent context manager 支持嵌套进入的引用计数，并对无匹配进入的退出安全返回；Model 对 Provider 生命周期的委托语义未变。Bot 注入的外部 HTTP Client 仍由 Bot Runtime 关闭，不能因升级而转移所有权。Spike 必须以锁定版本运行回归测试，不能把最新版文档的行为直接视为锁定版本契约。
+- 当前锁定组合：`pydantic-ai-slim[mcp,openai]==2.79.0`、`pydantic-graph==2.79.0`、`fastmcp==4.2.5`（其配套 `fastmcp-slim==4.2.5`）。PydanticAI 2.79.0 的 MCP extra 将 `fastmcp-slim[client]` 限制为 `<4.2.6`；上游说明 FastMCP 4.2.6 起客户端回调可能持有 Client 引用，导致保持连接的 stdio transport 无法在 Toolset 释放后正常停止（PydanticAI #15162；#15175 跟踪解除限制）。因此 BinLiAI 将 FastMCP 固定在兼容上限 4.2.5；不得单独升级 FastMCP 到 4.2.6+，除非上游解除限制并通过 MCP 生命周期回归测试。
+- PydanticAI 2.78.0 调整 Capability/Workspace 的准备顺序；任何依赖 `for_run` 读取 `ctx.workspace` 的 Capability 都必须针对新顺序测试。BinLiAI 当前 Spike 应覆盖此行为，不得把 2.77.0 的顺序假设带入新基线。
 
 #### 12.11.4 必测场景补充
 
