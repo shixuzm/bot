@@ -206,5 +206,55 @@ class ProviderRuntimeTests(unittest.IsolatedAsyncioTestCase):
             await runtime.acquire(resolved_model())
 
 
+    async def test_cancelled_lease_close_observes_background_cleanup_failure(self) -> None:
+        runtime = ProviderRuntime(FakeCredentialReader())
+        lease = await runtime.acquire(resolved_model())
+        entry = next(iter(runtime._entries.values()))
+        original_close = entry.client.close
+        close_started = asyncio.Event()
+        allow_close_to_fail = asyncio.Event()
+        close_finished = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        previous_handler = loop.get_exception_handler()
+        unhandled_contexts: list[dict] = []
+        loop.set_exception_handler(
+            lambda _loop, context: unhandled_contexts.append(context)
+        )
+
+        async def delayed_close_failure() -> None:
+            close_started.set()
+            try:
+                await allow_close_to_fail.wait()
+                raise RuntimeError("synthetic delayed close failure")
+            finally:
+                close_finished.set()
+
+        try:
+            with patch.object(entry.client, "close", new=delayed_close_failure):
+                close_task = asyncio.create_task(lease.aclose())
+                await asyncio.wait_for(close_started.wait(), timeout=2)
+
+                close_task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await close_task
+
+                # The shielded cleanup continues after its caller is cancelled.
+                allow_close_to_fail.set()
+                await asyncio.wait_for(close_finished.wait(), timeout=2)
+                await asyncio.sleep(0)
+
+                self.assertTrue(lease.released)
+                self.assertEqual(runtime.active_lease_count, 0)
+                self.assertEqual(runtime.active_client_count, 1)
+                self.assertEqual(unhandled_contexts, [])
+        finally:
+            loop.set_exception_handler(previous_handler)
+
+        # The failed entry remains owned by Runtime and can be cleaned up later.
+        await runtime.aclose()
+        self.assertEqual(runtime.active_client_count, 0)
+        self.assertEqual(runtime.active_lease_count, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
