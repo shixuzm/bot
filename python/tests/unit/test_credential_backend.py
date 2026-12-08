@@ -1,13 +1,23 @@
+import multiprocessing
 import sys
 import tempfile
 import unittest
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from bot.storage.credential_backend import EncryptedFileCredentialBackend
 from bot.storage.secure_store import SecureStore
+
+
+def _write_secret_in_process(args):
+    data_path, key_path, index = args
+    backend = EncryptedFileCredentialBackend(
+        Path(data_path), SecureStore(Path(key_path))
+    )
+    backend.set_secret("process-namespace", f"key-{index}", f"secret-{index}")
+    return index
 
 
 class EncryptedFileCredentialBackendConcurrencyTests(unittest.TestCase):
@@ -33,6 +43,25 @@ class EncryptedFileCredentialBackendConcurrencyTests(unittest.TestCase):
             for index in range(count):
                 self.assertEqual(
                     reader.get_secret("shared-namespace", f"key-{index}"),
+                    f"secret-{index}",
+                )
+
+    def test_multiple_processes_do_not_lose_concurrent_updates(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data_file = root / "secrets.json"
+            key_file = root / "fernet.key"
+            jobs = [(str(data_file), str(key_file), index) for index in range(8)]
+            context = multiprocessing.get_context("spawn")
+
+            with ProcessPoolExecutor(max_workers=4, mp_context=context) as executor:
+                completed = list(executor.map(_write_secret_in_process, jobs))
+
+            self.assertEqual(set(completed), set(range(8)))
+            reader = EncryptedFileCredentialBackend(data_file, SecureStore(key_file))
+            for index in range(8):
+                self.assertEqual(
+                    reader.get_secret("process-namespace", f"key-{index}"),
                     f"secret-{index}",
                 )
 
