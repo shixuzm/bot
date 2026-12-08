@@ -1,6 +1,7 @@
 import asyncio
 import sys
 import unittest
+from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from providers.credentials import ProviderCredentials
 from providers.errors import (
     ActiveProviderLeasesError,
     MissingCredentialError,
+    ProviderClientCloseError,
     ProviderRuntimeClosedError,
     ProviderRuntimeLoopError,
     StaleResolvedModelError,
@@ -167,6 +169,44 @@ class ProviderRuntimeTests(unittest.IsolatedAsyncioTestCase):
 
         await lease.aclose()
         await runtime.aclose()
+
+
+    async def test_failed_client_close_is_retained_and_shutdown_can_retry(self) -> None:
+        runtime = ProviderRuntime(FakeCredentialReader())
+        lease = await runtime.acquire(resolved_model())
+        entry = next(iter(runtime._entries.values()))
+        original_close = entry.client.close
+        close_calls = 0
+
+        async def fail_twice_then_close() -> None:
+            nonlocal close_calls
+            close_calls += 1
+            if close_calls <= 2:
+                raise RuntimeError("synthetic close failure")
+            await original_close()
+
+        with patch.object(entry.client, "close", new=fail_twice_then_close):
+            with self.assertRaises(ProviderClientCloseError):
+                await lease.aclose()
+
+            self.assertTrue(lease.released)
+            self.assertEqual(runtime.active_lease_count, 0)
+            self.assertEqual(runtime.active_client_count, 1)
+
+            # A failed shutdown remains retryable and blocks new leases.
+            with self.assertRaises(ProviderClientCloseError):
+                await runtime.aclose()
+            self.assertEqual(runtime.active_client_count, 1)
+            with self.assertRaises(ProviderRuntimeClosedError):
+                await runtime.acquire(resolved_model())
+
+            await runtime.aclose()
+
+        self.assertEqual(close_calls, 3)
+        self.assertEqual(runtime.active_client_count, 0)
+        self.assertEqual(runtime.active_lease_count, 0)
+        with self.assertRaises(ProviderRuntimeClosedError):
+            await runtime.acquire(resolved_model())
 
 
 if __name__ == "__main__":
