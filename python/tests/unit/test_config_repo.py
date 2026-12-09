@@ -292,6 +292,30 @@ class ConfigRepositoryTests(unittest.TestCase):
                 default_model_id="missing-model",
             )
 
+    def test_private_provider_network_requires_explicit_opt_in(self):
+        with self.assertRaisesRegex(ValueError, "allow_private_network"):
+            ProviderProfile(
+                name="implicit-local-http",
+                protocol=ProviderProtocol.OPENAI_CHAT,
+                base_url="http://127.0.0.1:8000/v1",
+            )
+
+        local_http = ProviderProfile(
+            name="explicit-local-http",
+            protocol=ProviderProtocol.OPENAI_CHAT,
+            base_url="http://127.0.0.1:8000/v1",
+            allow_private_network=True,
+        )
+        self.assertTrue(local_http.allow_private_network)
+
+        private_https = ProviderProfile(
+            name="explicit-private-https",
+            protocol=ProviderProtocol.OPENAI_CHAT,
+            base_url="https://192.168.10.20/v1",
+            allow_private_network=True,
+        )
+        self.assertTrue(private_https.allow_private_network)
+
     def test_base_url_port_must_be_in_valid_range(self):
         for port in ("invalid", "0", "65536"):
             with self.subTest(port=port):
