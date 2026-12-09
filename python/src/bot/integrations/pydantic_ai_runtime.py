@@ -191,30 +191,36 @@ class ProviderRuntime:
                 if not credentials.api_key:
                     raise MissingCredentialError("Provider API Key 缺失或已撤销")
 
-                async def resolve_api_key() -> str:
-                    current_profile, current_api_key = await asyncio.to_thread(
-                        self._credential_reader.get_profile_and_api_key_snapshot,
-                        resolved.profile_id,
-                    )
-                    if current_profile is None or not current_profile.enabled:
-                        raise MissingCredentialError(
-                            "Provider Profile 已删除或禁用"
-                        )
-                    if current_profile.protocol != resolved.protocol:
-                        raise StaleResolvedModelError(
-                            "Provider Profile 协议已变化；旧会话不得继续使用"
-                        )
-                    if not current_api_key:
-                        raise MissingCredentialError(
-                            "Provider API Key 缺失或已撤销"
-                        )
+                target_api_key = credentials.api_key
+                credential_refresh_lock = asyncio.Lock()
 
-                    # A live session remains pinned to the original target.
-                    # If the Profile now points elsewhere, never send its new
-                    # target's API key to this session's old Base URL.
-                    if current_profile.base_url != resolved.base_url:
-                        return credentials.api_key
-                    return current_api_key
+                async def resolve_api_key() -> str:
+                    nonlocal target_api_key
+                    async with credential_refresh_lock:
+                        current_profile, current_api_key = await asyncio.to_thread(
+                            self._credential_reader.get_profile_and_api_key_snapshot,
+                            resolved.profile_id,
+                        )
+                        if current_profile is None or not current_profile.enabled:
+                            raise MissingCredentialError(
+                                "Provider Profile 已删除或禁用"
+                            )
+                        if current_profile.protocol != resolved.protocol:
+                            raise StaleResolvedModelError(
+                                "Provider Profile 协议已变化；旧会话不得继续使用"
+                            )
+                        if not current_api_key:
+                            raise MissingCredentialError(
+                                "Provider API Key 缺失或已撤销"
+                            )
+
+                        # Refresh only while the stored Profile still targets
+                        # this session's resolved endpoint. Once it points
+                        # elsewhere, retain the last key verified for this
+                        # endpoint instead of forwarding the new target's key.
+                        if current_profile.base_url == resolved.base_url:
+                            target_api_key = current_api_key
+                        return target_api_key
 
                 # The OpenAI SDK defaults to following redirects. A custom
                 # Provider URL must remain the fixed origin selected by Bot;
