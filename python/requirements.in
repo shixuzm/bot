@@ -2,7 +2,8 @@
 # 更新锁文件：pip-compile --resolver=backtracking --strip-extras --output-file requirements-lock.txt requirements.in
 cryptography>=41,<52
 fastmcp==4.2.5
-httpx2>=2.18,<3
+httpcore2==2.18.1
+httpx2==2.18.1
 openai>=3.50,<4
 platformdirs>=4,<5
 portalocker>=2.8,<4
