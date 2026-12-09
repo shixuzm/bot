@@ -901,9 +901,9 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                             self.assertIsNotNone(partial_conversation)
                             self.assertTrue(
                                 any(
-                                    message.get("role") == "user"
-                                    and "cancel-demo" in str(message.get("content"))
-                                    for message in server.requests[0]["messages"]
+                                    "cancel-demo" in str(getattr(part, "content", ""))
+                                    for message in partial_conversation.messages
+                                    for part in message.parts
                                 )
                             )
 
