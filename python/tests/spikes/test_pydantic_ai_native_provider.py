@@ -1022,6 +1022,77 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(server.request_count, 1)
 
 
+    async def test_bot_application_reopens_persisted_multiturn_conversation(self) -> None:
+        server = self.make_server("conversation-persistence-response")
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            repository = ConfigRepository(
+                config_path=Path(temporary_directory) / "config",
+                cache_path=Path(temporary_directory) / "cache",
+            )
+            profile = ProviderProfile(
+                name="persistent-conversation-profile",
+                protocol=ProviderProtocol.OPENAI_CHAT,
+                base_url=server.base_url,
+                models=[ModelMeta(model_id="mock-model")],
+                default_model_id="mock-model",
+                allow_private_network=True,
+            )
+            repository.save_profile(
+                profile,
+                credentials=ProviderCredentials(
+                    api_key="sk-persistent-conversation",
+                    headers={"X-Bot-Profile": "persistent-conversation"},
+                ),
+            )
+            route = repository.save_route(ModelRoute(profile_id=profile.id))
+            conversation_id = "conversation-reopened-from-sqlite"
+
+            async with BotApplication(repository=repository) as first_application:
+                async with await first_application.open_session(
+                    route.id,
+                    conversation_id=conversation_id,
+                ) as first_session:
+                    first_result = await first_session.run(
+                        "remember this exact phrase: blue-orchid-724"
+                    )
+                    self.assertEqual(
+                        first_result.output,
+                        "conversation-persistence-response",
+                    )
+                    self.assertEqual(first_session.conversation_id, conversation_id)
+
+            # A new application/runtime/session must reload history from disk.
+            async with BotApplication(repository=repository) as second_application:
+                async with await second_application.open_session(
+                    route.id,
+                    conversation_id=conversation_id,
+                ) as second_session:
+                    second_result = await second_session.run(
+                        "what was the exact phrase I asked you to remember?"
+                    )
+                    self.assertEqual(
+                        second_result.output,
+                        "conversation-persistence-response",
+                    )
+
+            self.assertEqual(server.request_count, 2)
+            second_request_messages = server.requests[1]["messages"]
+            self.assertTrue(
+                any(
+                    message.get("role") == "user"
+                    and "blue-orchid-724" in str(message.get("content"))
+                    for message in second_request_messages
+                )
+            )
+            self.assertTrue(
+                any(
+                    message.get("role") == "assistant"
+                    and message.get("content") == "conversation-persistence-response"
+                    for message in second_request_messages
+                )
+            )
+
     async def test_bot_application_bootstrap_shutdown_is_graceful(self) -> None:
         server = self.make_server("application-bootstrap-response")
 
