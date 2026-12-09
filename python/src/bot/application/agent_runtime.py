@@ -213,7 +213,11 @@ class _ManagedStreamContext:
         if self._entered:
             raise RuntimeError("同一个 Agent Stream Context 不能重复进入")
         await self._session._begin_operation()
-        await self._session._turn_lock.acquire()
+        try:
+            await self._session._turn_lock.acquire()
+        except BaseException:
+            await asyncio.shield(self._session._end_operation())
+            raise
         try:
             self._streamed = await self._stream_context.__aenter__()
         except BaseException as error:
@@ -240,9 +244,12 @@ class _ManagedStreamContext:
             # cancellation/error semantics.
             try:
                 result = self._streamed.result
-            except Exception:
-                if self._streamed.is_complete:
-                    raise
+            except Exception as stream_result_error:
+                self._session._persistence_failed = True
+                raise ConversationPersistenceError(
+                    "流式回合未产生可持久化的完整 Conversation；为避免后续回合基于旧历史执行，"
+                    "当前会话已停止接受新回合。请重新打开并检查最后一次已提交状态。"
+                ) from stream_result_error
             else:
                 await self._session._persist_result(result)
             return exit_result
