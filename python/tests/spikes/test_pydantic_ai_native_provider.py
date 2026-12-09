@@ -17,6 +17,7 @@ from pathlib import Path
 import httpx2 as httpx
 from openai import AsyncOpenAI
 from pydantic_ai import Agent
+from pydantic_ai.conversation_store import InMemoryConversationStore
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai_compatible import OpenAICompatibleProvider
 
@@ -852,13 +853,16 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
             )
             route = repository.save_route(ModelRoute(profile_id=profile.id))
             provider_runtime = ProviderRuntime(repository)
+            conversation_store = InMemoryConversationStore()
             agent_runtime = AgentRuntime(
                 ModelRouter(repository, route_reader=repository),
                 provider_runtime,
+                conversation_store,
             )
 
             async with agent_runtime:
                 async with await agent_runtime.open_session(route.id) as session_a:
+                    cancelled_conversation_id = session_a.conversation_id
                     async with await agent_runtime.open_session(route.id) as session_b:
                         self.assertEqual(provider_runtime.active_client_count, 1)
                         self.assertEqual(provider_runtime.active_lease_count, 2)
@@ -887,6 +891,21 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                             task_a.cancel()
                             with self.assertRaises(asyncio.CancelledError):
                                 await task_a
+
+                            # A cancelled stream keeps its partial history while
+                            # the independent sibling session remains usable.
+                            partial_conversation = await conversation_store.load(
+                                cancelled_conversation_id,
+                                scope="local-user",
+                            )
+                            self.assertIsNotNone(partial_conversation)
+                            self.assertTrue(
+                                any(
+                                    message.get("role") == "user"
+                                    and "cancel-demo" in str(message.get("content"))
+                                    for message in server.requests[0]["messages"]
+                                )
+                            )
 
                             sibling_result = await task_b
                             self.assertEqual(
