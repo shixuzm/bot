@@ -76,7 +76,9 @@ h11==0.16.0
     #   httpcore2
     #   uvicorn
 httpcore2==2.18.1
-    # via httpx2
+    # via
+    #   -r requirements.in
+    #   httpx2
 httpx2==2.18.1
     # via
     #   -r requirements.in
