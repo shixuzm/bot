@@ -238,6 +238,15 @@ class _ManagedStreamContext:
                 await self._session._persist_partial_from_error(error)
                 raise
 
+            # PydanticAI may attach partial run state to the exception supplied
+            # to __aexit__ without re-raising it from the stream context manager.
+            # Inspect that original exception after PydanticAI has completed its
+            # teardown, so cancellation still propagates while partial history
+            # is committed before the session operation is released.
+            if exc is not None:
+                await self._session._persist_partial_from_error(exc)
+                return exit_result
+
             # PydanticAI exposes a settled AgentRunResult only when the stream
             # has reached a complete result. Failed/interrupted exits are
             # captured from the exception path above and keep their original
