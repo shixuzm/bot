@@ -6,7 +6,7 @@ import asyncio
 from collections.abc import Mapping
 from typing import Any
 
-from pydantic_ai import Agent, Conversation
+from pydantic_ai import Agent, Conversation, capture_run_conversation
 from pydantic_ai.conversation_store import ConversationStore
 from pydantic_ai.exceptions import AgentRunError, RunCancelled
 
@@ -119,7 +119,11 @@ class AgentSession:
             ) from exc
         self._conversation = conversation
 
-    async def _persist_partial_from_error(self, error: BaseException) -> None:
+    async def _persist_partial_from_error(
+        self,
+        error: BaseException,
+        captured_conversation: Conversation | None = None,
+    ) -> None:
         conversation: Conversation | None = None
         if isinstance(error, asyncio.CancelledError):
             cancelled = RunCancelled.from_cancellation(error)
@@ -128,6 +132,8 @@ class AgentSession:
         elif isinstance(error, AgentRunError):
             conversation = error.conversation
 
+        if conversation is None:
+            conversation = captured_conversation
         if conversation is None:
             return
 
@@ -152,15 +158,19 @@ class AgentSession:
         await self._begin_operation()
         try:
             async with self._turn_lock:
-                try:
-                    result = await self._agent.run(
-                        user_prompt,
-                        conversation=self._conversation,
-                        **kwargs,
-                    )
-                except BaseException as error:
-                    await self._persist_partial_from_error(error)
-                    raise
+                with capture_run_conversation() as captured:
+                    try:
+                        result = await self._agent.run(
+                            user_prompt,
+                            conversation=self._conversation,
+                            **kwargs,
+                        )
+                    except BaseException as error:
+                        await self._persist_partial_from_error(
+                            error,
+                            captured.conversation,
+                        )
+                        raise
                 await self._persist_result(result)
                 return result
         finally:
@@ -208,6 +218,8 @@ class _ManagedStreamContext:
         self._stream_context = stream_context
         self._entered = False
         self._streamed: Any = None
+        self._capture_context: Any = None
+        self._captured_conversation: Any = None
 
     async def __aenter__(self) -> Any:
         if self._entered:
@@ -218,10 +230,17 @@ class _ManagedStreamContext:
         except BaseException:
             await asyncio.shield(self._session._end_operation())
             raise
+        self._capture_context = capture_run_conversation()
+        self._captured_conversation = self._capture_context.__enter__()
         try:
             self._streamed = await self._stream_context.__aenter__()
         except BaseException as error:
-            await self._session._persist_partial_from_error(error)
+            await self._session._persist_partial_from_error(
+                error,
+                self._captured_conversation.conversation,
+            )
+            self._capture_context.__exit__(type(error), error, error.__traceback__)
+            self._capture_context = None
             self._session._turn_lock.release()
             await asyncio.shield(self._session._end_operation())
             raise
@@ -235,7 +254,10 @@ class _ManagedStreamContext:
             try:
                 exit_result = await self._stream_context.__aexit__(exc_type, exc, traceback)
             except BaseException as error:
-                await self._session._persist_partial_from_error(error)
+                await self._session._persist_partial_from_error(
+                    error,
+                    self._captured_conversation.conversation,
+                )
                 raise
 
             # PydanticAI may attach partial run state to the exception supplied
@@ -244,7 +266,10 @@ class _ManagedStreamContext:
             # teardown, so cancellation still propagates while partial history
             # is committed before the session operation is released.
             if exc is not None:
-                await self._session._persist_partial_from_error(exc)
+                await self._session._persist_partial_from_error(
+                    exc,
+                    self._captured_conversation.conversation,
+                )
                 return exit_result
 
             # PydanticAI exposes a settled AgentRunResult only when the stream
@@ -264,6 +289,10 @@ class _ManagedStreamContext:
             return exit_result
         finally:
             self._entered = False
+            if self._capture_context is not None:
+                self._capture_context.__exit__(exc_type, exc, traceback)
+                self._capture_context = None
+                self._captured_conversation = None
             self._session._turn_lock.release()
             await asyncio.shield(self._session._end_operation())
 
