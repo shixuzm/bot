@@ -6,8 +6,9 @@ import asyncio
 from dataclasses import dataclass
 from typing import Protocol
 
+import httpcore2
 import httpx2
-from openai import AsyncOpenAI, DefaultAsyncHttpx2Client
+from openai import AsyncOpenAI
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai_compatible import OpenAICompatibleProvider
 
@@ -24,6 +25,7 @@ from providers.errors import (
 )
 from providers.routing import ResolvedModel
 from bot.domain.models import ProviderProfile, ProviderProtocol
+from bot.integrations.network_security import SSRFGuardedNetworkBackend
 
 
 class CredentialReader(Protocol):
@@ -52,7 +54,7 @@ class ModelLease:
     def __init__(
         self,
         runtime: ProviderRuntime,
-        pool_key: tuple[str, str, str, str, str],
+        pool_key: tuple[str, str, str, str, str, bool],
         entry: _ClientEntry,
         resolved: ResolvedModel,
         model: OpenAIChatModel,
@@ -125,7 +127,7 @@ class ProviderRuntime:
         self._max_retries = max_retries
         self._loop: asyncio.AbstractEventLoop | None = None
         self._lock: asyncio.Lock | None = None
-        self._entries: dict[tuple[str, str, str, str, str], _ClientEntry] = {}
+        self._entries: dict[tuple[str, str, str, str, str, bool], _ClientEntry] = {}
         self._closed = False
         self._closing = False
 
@@ -150,13 +152,14 @@ class ProviderRuntime:
         return self._lock
 
     @staticmethod
-    def _pool_key(resolved: ResolvedModel) -> tuple[str, str, str, str, str]:
+    def _pool_key(resolved: ResolvedModel) -> tuple[str, str, str, str, str, bool]:
         return (
             resolved.profile_id,
             resolved.profile_name,
             resolved.protocol.value,
             resolved.base_url,
             resolved.profile_version,
+            resolved.allow_private_network,
         )
 
     async def acquire(self, resolved: ResolvedModel) -> ModelLease:
@@ -222,10 +225,30 @@ class ProviderRuntime:
                             target_api_key = current_api_key
                         return target_api_key
 
-                # The OpenAI SDK defaults to following redirects. A custom
-                # Provider URL must remain the fixed origin selected by Bot;
-                # never forward an authenticated request through a redirect.
-                http_client = DefaultAsyncHttpx2Client(follow_redirects=False)
+                # HTTPX2's public AsyncHTTPTransport does not currently expose
+                # httpcore2's network_backend parameter. Inject the guarded
+                # backend into its pinned 2.18.1 connection pool; the dependency
+                # is pinned because this is an intentional transport integration.
+                transport = httpx2.AsyncHTTPTransport(
+                    trust_env=False,
+                    retries=0,
+                )
+                if not isinstance(transport._pool, httpcore2.AsyncConnectionPool):
+                    raise RuntimeError(
+                        "HTTPX2 transport pool changed; refusing unguarded Provider networking"
+                    )
+                transport._pool._network_backend = SSRFGuardedNetworkBackend(
+                    allow_private_network=resolved.allow_private_network,
+                    cleartext_http=resolved.base_url.startswith("http://"),
+                )
+                # Do not inherit HTTP(S)_PROXY/ALL_PROXY/NO_PROXY or redirect
+                # behaviour from the process environment.
+                http_client = httpx2.AsyncClient(
+                    transport=transport,
+                    follow_redirects=False,
+                    trust_env=False,
+                    timeout=self._timeout,
+                )
                 client = AsyncOpenAI(
                     base_url=resolved.base_url,
                     api_key=resolve_api_key,
@@ -267,7 +290,7 @@ class ProviderRuntime:
 
     async def _close_entry(
         self,
-        pool_key: tuple[str, str, str, str, str],
+        pool_key: tuple[str, str, str, str, str, bool],
         entry: _ClientEntry,
     ) -> None:
         if entry.lease_count != 0:
