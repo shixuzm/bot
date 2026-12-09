@@ -8,6 +8,8 @@ from typing import Any
 
 from bot.integrations.pydantic_ai_runtime import ProviderRuntime
 from bot.storage.config_repo import ConfigRepository
+from bot.storage.sqlite_conversation_store import SQLiteConversationStore
+from pydantic_ai.conversation_store import ConversationStore
 from providers.errors import ProviderRuntimeClosedError, ProviderRuntimeLoopError
 from providers.routing import ModelRoute, ModelRouter
 
@@ -27,6 +29,8 @@ class BotApplication:
         *,
         provider_runtime: ProviderRuntime | None = None,
         provider_runtime_options: Mapping[str, Any] | None = None,
+        conversation_store: ConversationStore | None = None,
+        conversation_scope: str | None = "local-user",
     ) -> None:
         options = dict(provider_runtime_options or {})
         if provider_runtime is not None and options:
@@ -39,9 +43,16 @@ class BotApplication:
             self._repository,
             **options,
         )
+        self._conversation_store = (
+            conversation_store
+            if conversation_store is not None
+            else SQLiteConversationStore(self._repository.config_dir / "conversations.sqlite3")
+        )
         self._agent_runtime = AgentRuntime(
             ModelRouter(self._repository, route_reader=self._repository),
             self._provider_runtime,
+            self._conversation_store,
+            conversation_scope=conversation_scope,
         )
         self._loop: asyncio.AbstractEventLoop | None = None
         self._closing = False
@@ -58,6 +69,7 @@ class BotApplication:
         self,
         route: ModelRoute | str,
         *,
+        conversation_id: str | None = None,
         agent_options: Mapping[str, Any] | None = None,
     ) -> AgentSession:
         """Open a session from a persisted Route; resolve its model exactly once."""
@@ -68,6 +80,7 @@ class BotApplication:
             )
         return await self._agent_runtime.open_session(
             route,
+            conversation_id=conversation_id,
             agent_options=agent_options,
         )
 
