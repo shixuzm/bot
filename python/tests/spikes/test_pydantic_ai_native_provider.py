@@ -932,6 +932,62 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                                 return_exceptions=True,
                             )
 
+    async def test_agent_runtime_persists_conversation_when_tool_raises_plain_exception(self) -> None:
+        server = self.make_server("unused")
+
+        def add_numbers(a: int, b: int) -> int:
+            raise RuntimeError("synthetic tool execution failure")
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            repository = ConfigRepository(
+                config_path=Path(temporary_directory) / "config",
+                cache_path=Path(temporary_directory) / "cache",
+            )
+            profile = ProviderProfile(
+                name="tool-error-conversation-profile",
+                protocol=ProviderProtocol.OPENAI_CHAT,
+                base_url=server.base_url,
+                models=[ModelMeta(model_id="mock-model")],
+                default_model_id="mock-model",
+                allow_private_network=True,
+            )
+            repository.save_profile(
+                profile,
+                credentials=ProviderCredentials(
+                    api_key="sk-tool-error-conversation",
+                    headers={"X-Bot-Profile": "tool-error-conversation"},
+                ),
+            )
+            route = repository.save_route(ModelRoute(profile_id=profile.id))
+            conversation_store = InMemoryConversationStore()
+            agent_runtime = AgentRuntime(
+                ModelRouter(repository, route_reader=repository),
+                ProviderRuntime(repository),
+                conversation_store,
+            )
+
+            async with agent_runtime:
+                async with await agent_runtime.open_session(
+                    route.id,
+                    agent_options={"tools": [add_numbers]},
+                ) as session:
+                    conversation_id = session.conversation_id
+                    with self.assertRaisesRegex(RuntimeError, "synthetic tool execution failure"):
+                        await session.run("tool-demo")
+
+                    partial = await conversation_store.load(
+                        conversation_id,
+                        scope="local-user",
+                    )
+                    self.assertIsNotNone(partial)
+                    self.assertTrue(
+                        any(
+                            "tool-demo" in str(getattr(part, "content", ""))
+                            for message in partial.messages
+                            for part in message.parts
+                        )
+                    )
+
     async def test_native_agent_executes_tool_calls_and_preserves_usage(self) -> None:
         server = self.make_server("unused")
         agent = self.make_agent(server, "profile-tools", "sk-test-tools")
