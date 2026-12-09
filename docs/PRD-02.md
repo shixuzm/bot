@@ -1,6 +1,6 @@
 # PRD-02：Provider 接入与本地凭据存储实施计划
 
-> **状态（2026-12-08）：** PRD-02.1 内部契约审查已完成；PRD-02.2 不可变 Adapter Registry 已实现并通过 CI。PRD-02.3-A 已通过 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Model/Provider；CI #441 已验证 Bot Profile/凭据注入、API Key 轮换/撤销与固定目标快照子集；CI #468 已验证首轮 ModelRoute/ModelRouter/ResolvedModel/ProviderRuntime 实现、共享 Client 租约与事件循环隔离。相关实现位于 `providers/routing.py` 与 `bot/integrations/pydantic_ai_runtime.py`。AgentRuntime/AgentSession 与 BotApplication 组合入口已实现并通过 CI #478/#517；CI #509 已通过共享 Client 关闭失败保留资源及 Runtime 重试清理测试；CLI/Worker/服务启动入口接线、持久化 Route/Gateway 目标和完整生命周期压力回归仍未完成；Agent 不再计划自建独立 HTTP/SSE Adapter；模型目录和能力解析仍未实现。本地加密凭据存储与 ConfigRepository 的安全、恢复和一致性边界继续按本计划专项验收。
+> **状态（2026-12-10）：** PRD-02.1 内部契约审查已完成；PRD-02.2 不可变 Adapter Registry 已实现并通过 CI。PRD-02.3-A 已通过 Spike，并由 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Model/Provider 作为唯一 Agent 模型执行主路径。CI #441/#468/#478/#517 验证了 Profile/凭据注入、固定 Route/ResolvedModel、Provider Runtime 租约及 AgentRuntime/AgentSession 基础执行；CI #509 验证了共享 Client 关闭失败后的资源保留与重试清理。CI #532 新增并验证了 Profile 目标切换期间的 API Key 目标绑定回归，114 项单元测试、边界检查、MCP 自检、依赖漏洞审计和许可证清单生成/上传全部通过。尚未完成：CLI/Worker/服务入口接线、GatewayProfile 与持久化目标类型、多轮会话历史持久化、结构化输出/真实业务工具、模型目录与能力解析、额度查询以及完整高并发/故障注入验收。本地加密凭据存储与 ConfigRepository 的跨资源一致性边界仍按本计划专项验收。
 > **前置基线：** PRD-01 已完成。
 > **内部存储边界：** 本地加密 Profile、凭据后端与远程缓存纳入 PRD-02 统一验收范围。
 > **产品需求：** [项目总 PRD](PRD.md)。
@@ -12,9 +12,9 @@ PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正�
 
 | 子项 | 当前状态 | 下一步验收重点 |
 | --- | --- | --- |
-| PRD-02.1 内部契约 | 契约字段、默认值、流事件、凭据安全及依赖边界审查完成；对应 CI 全部通过 | 内部静态契约可进入验收；PydanticAI Agent/Provider/HTTP Client 的实际生命周期行为留在 02.3-A Spike 验证，不提前锁定强制 close/aclose API |
+| PRD-02.1 内部契约 | 契约字段、默认值、流事件、凭据安全及依赖边界审查完成；对应 CI 全部通过 | 静态契约基线可接受；Agent/Provider/HTTP Client 生命周期按 ADR-001 的原生 Provider 路径与 02.3-A 后续生产验收继续验证，不重新开启方案 Spike，也不并行维护第二调用路径 |
 | 本地 Profile/凭据存储 | 原子持久性、事务恢复、线程/多进程并发、失败关闭、口令加密密钥备份/恢复及崩溃可恢复密钥轮换均已实现并通过 CI | 外部 CredentialBackend 与 Profile 元数据的崩溃级跨资源恢复仍是明确限制；缓存隔离和迁移审查待完成 |
-| PRD-02.2 Adapter Registry | 已实现并通过 CI | 不可变启动期映射；重复注册拒绝、未知协议明确异常、协议字符串兼容查找、并发只读安全；真实 Adapter 接入留在 02.3-B |
+| PRD-02.2 Adapter Registry | 已实现并通过 CI | 不可变启动期映射；重复注册拒绝、未知协议明确异常、协议字符串兼容查找、并发只读安全；实际 Agent 模型调用由 02.3-A 原生 Provider 路径执行，不再把自定义 Adapter 作为必经路径 |
 | PRD-02.3-A 原生 Provider 集成与生产验收 | 方案 A 已由 ADR-001 选定；Profile/凭据 CI #441、Router/ResolvedModel/ProviderRuntime CI #468、AgentRuntime/AgentSession 固定路由/工具/流式/兄弟会话取消隔离 CI #478 均通过 | 完成 CLI/Worker/服务启动入口接线、持久化 Route/Gateway 目标、结构化输出、真实业务工具、多轮历史持久化及高并发/关闭故障注入回归；方案 B 不启动，除非新 ADR 证明必要 |
 | PRD-02.3-B 自定义 Model/Adapter 桥接 | 不启动；ADR-001 已选方案 A | 仅当方案 A 被可重复测试证明无法满足明确且不可规避的协议/安全要求时，另立 ADR 评估；不得并行或自动回退 |
 | PRD-02.4 Router/Factory/ResolvedModel | `ModelRoute`/`ModelRouter`/不可变 `ResolvedModel`、`ProviderRuntime` 与 `AgentRuntime/AgentSession` 已初步实现；CI #468/#478 通过 | 完成 CLI/Worker/服务入口集成、Route 持久化、Gateway 目标类型、能力快照与完整 Agent 生命周期验收；配置变更需显式重新解析 |
@@ -22,7 +22,7 @@ PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正�
 | PRD-02.7 DeepSeek 额度状态 | 未实现 | 只读官方额度接口、手动刷新、字段真实性和缓存失败策略 |
 | PRD-02.8 总体验收 | 未开始 | 完整测试、文档、CI 和无阻断级审查 |
 
-Registry 已按 PRD-02.2 实现并通过测试；不得提前创建空 Factory/具体 Adapter/Catalog 文件。后续按 02.3-A Spike 决策门与 02.3-B Adapter 切片逐项实施。
+Registry 已按 PRD-02.2 实现并通过测试；不得提前创建空 Factory/具体 Adapter/Catalog 文件。02.3-A 的主路径决策门已通过，后续按该原生 Provider 路径的生产验收项推进；02.3-B 自定义 Model/Adapter 桥接保持不启动，除非新 ADR 证明方案 A 无法满足明确且不可规避的要求。
 
 ## 2. 目标与成功结果
 
