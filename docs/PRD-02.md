@@ -1,6 +1,6 @@
 # PRD-02：Provider 接入与本地凭据存储实施计划
 
-> **状态（2026-12-10）：** PRD-02.1 内部契约审查已完成；PRD-02.2 不可变 Adapter Registry 已实现并通过 CI。PRD-02.3-A 已通过 Spike，并由 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Model/Provider 作为唯一 Agent 模型执行主路径。CI #441/#468/#478/#517 验证了 Profile/凭据注入、固定 Route/ResolvedModel、Provider Runtime 租约及 AgentRuntime/AgentSession 基础执行；CI #509 验证了共享 Client 关闭失败后的资源保留与重试清理。CI #532 新增并验证了 Profile 目标切换期间的 API Key 目标绑定回归，114 项单元测试、边界检查、MCP 自检、依赖漏洞审计和许可证清单生成/上传全部通过。尚未完成：CLI/Worker/服务入口接线、GatewayProfile 与持久化目标类型、多轮会话历史持久化、结构化输出/真实业务工具、模型目录与能力解析、额度查询以及完整高并发/故障注入验收。本地加密凭据存储与 ConfigRepository 的跨资源一致性边界仍按本计划专项验收。
+> **状态（2026-12-10）：** PRD-02.1 内部契约审查已完成；PRD-02.2 不可变 Adapter Registry 已实现并通过 CI。PRD-02.3-A 已通过 Spike，并由 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Model/Provider 作为唯一 Agent 模型执行主路径。CI #441/#468/#478/#517 验证了 Profile/凭据注入、固定 Route/ResolvedModel、Provider Runtime 租约及 AgentRuntime/AgentSession 基础执行；CI #509 验证了共享 Client 关闭失败后的资源保留与重试清理；CI #532 验证 Profile 目标切换期间的 API Key 目标绑定；CI #543 验证 DNS 解析结果校验与 IP 固定连接、DNS rebinding 拦截、私网显式授权、HTTP 公网拒绝和环境代理隔离，123 项单元测试、边界检查、MCP 自检、依赖漏洞审计及许可证清单生成/上传全部通过。尚未完成：CLI/Worker/服务入口接线、GatewayProfile 与持久化目标类型、多轮会话历史持久化、结构化输出/真实业务工具、模型目录与能力解析、额度查询、Provider 网络策略 UI 与响应体/流事件资源上限、完整高并发/故障注入验收。本地加密凭据存储与 ConfigRepository 的跨资源一致性边界仍按本计划专项验收。
 > **前置基线：** PRD-01 已完成。
 > **内部存储边界：** 本地加密 Profile、凭据后端与远程缓存纳入 PRD-02 统一验收范围。
 > **产品需求：** [项目总 PRD](PRD.md)。
@@ -416,6 +416,16 @@ python/
 - 对服务端新增的错误码，应保留可诊断的安全摘要并映射到稳定内部错误类别，不将原始敏感响应直接写入日志。
 
 ### 12.2 HTTP 请求与网络安全
+
+**实现状态记录（2026-12-10，CI Run #543）：**
+
+- 已在 ProviderProfile 增加默认关闭的 `allow_private_network` 策略字段，并将其快照到 ResolvedModel。未显式启用时，loopback、RFC1918、IPv6 ULA、link-local、保留地址及其他非公网目标均在连接层拒绝；云元数据/link-local 目标即使开启私网授权仍拒绝。
+- 已在实际 Provider TCP 连接层执行 DNS 解析和逐条地址校验；同一 DNS 响应中混入被禁止地址时整体失败。通过已验证的 IP 字面量建立 TCP 连接，保留原始域名用于 HTTP Host/TLS SNI，并在每次新建连接时重新解析，避免仅在配置保存阶段检查造成 DNS rebinding 绕过。
+- 已禁用 Provider HTTPX2 Client/Transport 的环境代理继承（`trust_env=False`），并保持自动重定向关闭（`follow_redirects=False`）。TLS 证书验证未关闭。
+- 明文 HTTP 只有在 `allow_private_network=True` 时才允许，且只允许已明确授权的本机/可信私网地址；明文 HTTP 访问公网地址仍然拒绝。
+- 新增连接层单元测试及 Profile 授权测试；Run #543 的 123 项测试、边界检查、MCP 自检、依赖漏洞审计和许可证清单生成/上传全部通过。HTTPX2/HTTPCore2 传输集成当前精确锁定为 2.18.1；升级时必须重新验证自定义 NetworkBackend 注入点。
+
+**仍未完成的边界：** `allow_private_network` 目前是 Profile 数据字段，尚未接入桌面/设置 UI 的显式风险提示与用户确认流程；模型目录、额度查询或后续新增的其他 HTTP 出站模块必须共用同等网络策略，不能因 Provider Runtime 已加固就默认视为整个应用所有出站请求均安全；响应体大小、流事件大小/数量和总请求资源预算仍需专项实现与测试。PRD-02 总体验收仍未完成。
 
 - Base URL 必须解析并校验 scheme、host、port 和路径；默认只允许 HTTPS。允许 HTTP 时仅限用户明确配置的本机/可信局域网场景，并给出明示风险。
 - 禁止 URL 中嵌入用户名、密码或 API Key；凭据只能通过受控 Header 注入。
