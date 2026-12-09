@@ -74,6 +74,7 @@ class ResolvedModel:
     model_id: str
     profile_version: str
     route_version: str = ""
+    allow_private_network: bool = False
 
 
 class ModelRouter:
@@ -132,4 +133,5 @@ class ModelRouter:
             model_id=model_id,
             profile_version=profile.updated_at.isoformat(),
             route_version=route.updated_at.isoformat(),
+            allow_private_network=profile.allow_private_network,
         )
