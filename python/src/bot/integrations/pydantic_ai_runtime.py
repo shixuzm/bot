@@ -23,7 +23,7 @@ from providers.errors import (
     UnsupportedProtocolError,
 )
 from providers.routing import ResolvedModel
-from bot.domain.models import ProviderProtocol
+from bot.domain.models import ProviderProfile, ProviderProtocol
 
 
 class CredentialReader(Protocol):
@@ -33,6 +33,9 @@ class CredentialReader(Protocol):
     def get_credentials_snapshot(
         self, profile_id: str
     ) -> tuple[ProviderCredentials, str | None]: ...
+    def get_profile_and_api_key_snapshot(
+        self, profile_id: str
+    ) -> tuple[ProviderProfile | None, str | None]: ...
 
 
 @dataclass(slots=True)
@@ -189,13 +192,29 @@ class ProviderRuntime:
                     raise MissingCredentialError("Provider API Key 缺失或已撤销")
 
                 async def resolve_api_key() -> str:
-                    current = await asyncio.to_thread(
-                        self._credential_reader.get_credentials,
+                    current_profile, current_api_key = await asyncio.to_thread(
+                        self._credential_reader.get_profile_and_api_key_snapshot,
                         resolved.profile_id,
                     )
-                    if not current.api_key:
-                        raise MissingCredentialError("Provider API Key 缺失或已撤销")
-                    return current.api_key
+                    if current_profile is None or not current_profile.enabled:
+                        raise MissingCredentialError(
+                            "Provider Profile 已删除或禁用"
+                        )
+                    if current_profile.protocol != resolved.protocol:
+                        raise StaleResolvedModelError(
+                            "Provider Profile 协议已变化；旧会话不得继续使用"
+                        )
+                    if not current_api_key:
+                        raise MissingCredentialError(
+                            "Provider API Key 缺失或已撤销"
+                        )
+
+                    # A live session remains pinned to the original target.
+                    # If the Profile now points elsewhere, never send its new
+                    # target's API key to this session's old Base URL.
+                    if current_profile.base_url != resolved.base_url:
+                        return credentials.api_key
+                    return current_api_key
 
                 # The OpenAI SDK defaults to following redirects. A custom
                 # Provider URL must remain the fixed origin selected by Bot;
