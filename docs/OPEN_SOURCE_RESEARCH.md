@@ -204,7 +204,7 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 | [agent-control-plane](https://github.com/jamarius-fortson/agent-control-plane) | 已读取 README、项目结构与 LICENSE；当前 LICENSE 为 MIT。项目描述零运行时依赖、SQLite 持久状态、DAG、审批、预算预留、操作登记与恢复。 | 可作为 PRD-03/04 轻量持久执行内核的对照样本。 | **重点研究最小实现**；先验证代码、测试和状态迁移，不直接引入依赖，也不因其支持 DAG 就把 DAG 加入 V1。 |
 | [DBOS Transact Python](https://github.com/DBOS-project/dbos-transact-py) | 已读取 README 与 LICENSE；当前 LICENSE 为 MIT。依赖 Postgres 提供持久工作流、队列、去重和并发控制。 | 适合未来需要多进程/分布式任务和长时间恢复时比较。 | **V1 暂不采用**。Bot 是本地优先应用，当前没有 Postgres 服务依赖；保留为 PRD-08 或规模化阶段候选。 |
 | [PydanticAI Deferred Tools](https://github.com/pydantic/pydantic-ai) | 官方文档提供 DeferredToolRequests/Results、ApprovalRequired、ApprovalRequiredToolset 与外部执行恢复机制。 | 可将模型提出的工具调用暂停并交给 UI/审批服务处理。 | **采用其作为 Agent 工具调用层的集成参考**；TaskPackage 级审批仍由 Bot 自己持久化和执行授权，不能仅依赖框架内存状态。 |
-| [PydanticAI Custom Models / Providers](https://ai.pydantic.dev/models/overview/) | 官方文档支持 OpenAICompatibleProvider、OpenAIChatModel 和自定义 Model。 | 避免 Bot 同时维护完整的 HTTP/SSE 模型协议层和 PydanticAI 模型层。 | **PRD-02.3 前必须完成集成 Spike**，比较原生兼容 Provider 与 Bot ModelClient 桥接；测试通过后确定唯一 Agent 调用路径。 |
+| [PydanticAI Custom Models / Providers](https://ai.pydantic.dev/models/overview/) | 官方文档支持 OpenAICompatibleProvider、OpenAIChatModel 和自定义 Model。 | 避免 Bot 同时维护完整的 HTTP/SSE 模型协议层和 PydanticAI 模型层。 | **已完成 PRD-02.3-A Spike，并由 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Provider 作为唯一 Agent 主路径**；Bot ModelClient 桥接不并行实施，只有新 ADR 证明存在不可规避缺口时才重新评估。 |
 | [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | 已读取官方 SDK 仓库与 LICENSE；当前 LICENSE 为 MIT。官方 SDK 提供 MCP Client/Server，并覆盖 stdio、Streamable HTTP 等传输。 | 为 MCP 工具挂载提供标准协议实现，减少自定义协议维护。 | **继续使用官方 SDK**；按锁定 SDK 版本和目标 MCP 规范建立兼容矩阵，不能把 SDK 版本等同于协议版本。 |
 | [LiteLLM](https://github.com/BerriAI/litellm) | 官方文档描述统一 Provider 参数、错误映射、路由、重试、回退和成本追踪。 | 适合网关化、多部署路由和大量 Provider 接入。 | **V1 不引入 Gateway/Router**。只参考 Provider 能力矩阵和错误映射；当前 PRD 明确不做自动重试、故障转移和 Key 池。 |
 
@@ -261,7 +261,7 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 
 ### 8.6 下一步验证任务
 
-1. PRD-02.3 开始前完成 PydanticAI 原生 Provider 与自有 ModelClient 桥接的 Spike，并形成 ADR。
+1. [已完成] PRD-02.3-A Spike 已通过并形成 ADR-001，确定原生 OpenAI-compatible Provider 为唯一 Agent 模型执行路径；后续只补齐正式入口、会话持久化、目标凭据绑定与生产回归，不并行引入 ModelClient 桥接。
 2. PRD-03 编写前，基于 SQLite 设计 TaskPackage/ReviewDecision/TaskEvent 的最小持久化模型和迁移策略。
 3. PRD-03/04 明确外部副作用的未知结果状态、幂等键与恢复/人工核对流程。
 4. PRD-04.5 再评估子进程隔离、资源限制和沙箱后端；不将进程隔离等同于完整安全沙箱。
