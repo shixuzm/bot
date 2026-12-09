@@ -342,6 +342,27 @@ class ConfigRepository:
             headers = self._read_headers(profile_id)
             return ProviderCredentials(api_key=api_key or "", headers=headers)
 
+    def get_profile_and_api_key_snapshot(
+        self, profile_id
+    ) -> tuple[ProviderProfile | None, str | None]:
+        """原子读取 Profile 目标与 API Key，防止 Key 被发送到已更换的目标。"""
+        with self._locked():
+            self._recover_transaction()
+            metadata = self._read_json(self.profiles_file, [])
+            if not isinstance(metadata, list):
+                raise ValueError("Profile 元数据根节点必须是数组")
+            profile_data = next(
+                (item for item in metadata if item.get("id") == profile_id),
+                None,
+            )
+            profile = (
+                ProviderProfile(**profile_data)
+                if profile_data is not None
+                else None
+            )
+            api_key = self.credential_backend.get_secret(profile_id, "api_key")
+            return profile, api_key or None
+
     def get_credentials_snapshot(
         self, profile_id
     ) -> tuple[ProviderCredentials, str | None]:
