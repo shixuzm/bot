@@ -5,6 +5,7 @@ from .agent_runtime import (
     AgentRuntime,
     AgentSession,
     AgentSessionClosedError,
+    ConversationPersistenceError,
 )
 from .bootstrap import BotApplication
 
@@ -13,5 +14,6 @@ __all__ = [
     "AgentRuntime",
     "AgentSession",
     "AgentSessionClosedError",
+    "ConversationPersistenceError",
     "BotApplication",
 ]
