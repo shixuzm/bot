@@ -431,6 +431,7 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                 base_url=server_a.base_url,
                 models=[ModelMeta(model_id="mock-model")],
                 default_model_id="mock-model",
+                allow_private_network=True,
             )
             repository.save_profile(
                 profile,
@@ -522,6 +523,7 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                 base_url=server_a.base_url,
                 models=[ModelMeta(model_id="mock-model")],
                 default_model_id="mock-model",
+                allow_private_network=True,
             )
             repository.save_profile(
                 profile,
@@ -627,6 +629,7 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                 base_url=server_a.base_url,
                 models=[ModelMeta(model_id="mock-model")],
                 default_model_id="mock-model",
+                allow_private_network=True,
             )
             repository.save_profile(
                 profile,
@@ -711,6 +714,7 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                 base_url=server_a.base_url,
                 models=[ModelMeta(model_id="mock-model")],
                 default_model_id="mock-model",
+                allow_private_network=True,
             )
             repository.save_profile(
                 profile,
@@ -788,6 +792,7 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                 base_url=server.base_url,
                 models=[ModelMeta(model_id="mock-model")],
                 default_model_id="mock-model",
+                allow_private_network=True,
             )
             repository.save_profile(
                 profile,
@@ -829,6 +834,7 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                 base_url=server.base_url,
                 models=[ModelMeta(model_id="mock-model")],
                 default_model_id="mock-model",
+                allow_private_network=True,
             )
             repository.save_profile(
                 profile,
@@ -1030,6 +1036,7 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                 base_url=server.base_url,
                 models=[ModelMeta(model_id="mock-model")],
                 default_model_id="mock-model",
+                allow_private_network=True,
             )
             repository.save_profile(
                 profile,
