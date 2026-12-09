@@ -99,10 +99,17 @@ class MockChatServer:
                     if len(owner.requests) >= 2:
                         owner.two_requests_received.set()
 
-                prompt = " ".join(
-                    str(message.get("content") or "")
+                # Response behaviour is selected by the current turn, not by
+                # every prior user prompt carried in the same conversation.
+                current_user_messages = [
+                    message
                     for message in payload.get("messages", [])
                     if message.get("role") == "user"
+                ]
+                prompt = (
+                    str(current_user_messages[-1].get("content") or "")
+                    if current_user_messages
+                    else ""
                 )
 
                 if payload.get("stream"):
