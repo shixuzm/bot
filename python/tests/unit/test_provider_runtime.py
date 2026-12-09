@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
@@ -27,9 +28,15 @@ class FakeCredentialReader:
         self,
         credentials: ProviderCredentials | None = None,
         profile_version: str = "2026-12-08T00:00:00+00:00",
+        base_url: str = "https://provider.example/v1",
+        protocol: ProviderProtocol = ProviderProtocol.OPENAI_CHAT,
+        enabled: bool = True,
     ) -> None:
         self.credentials = credentials or ProviderCredentials(api_key="runtime-test-key")
         self.profile_version = profile_version
+        self.base_url = base_url
+        self.protocol = protocol
+        self.enabled = enabled
         self.calls = 0
 
     def get_credentials(self, profile_id: str) -> ProviderCredentials:
@@ -41,6 +48,17 @@ class FakeCredentialReader:
     ) -> tuple[ProviderCredentials, str | None]:
         self.calls += 1
         return self.credentials, self.profile_version
+
+    def get_profile_and_api_key_snapshot(
+        self, profile_id: str
+    ) -> tuple[object, str | None]:
+        self.calls += 1
+        profile = SimpleNamespace(
+            base_url=self.base_url,
+            protocol=self.protocol,
+            enabled=self.enabled,
+        )
+        return profile, self.credentials.api_key or None
 
 
 def resolved_model(
