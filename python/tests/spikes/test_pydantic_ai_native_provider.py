@@ -612,6 +612,78 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                             "rotated-header",
                         )
 
+    async def test_active_session_never_sends_new_target_key_to_old_provider(self) -> None:
+        server_a = self.make_server("provider-a-response")
+        server_b = self.make_server("provider-b-response")
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            repository = ConfigRepository(
+                config_path=Path(temporary_directory) / "config",
+                cache_path=Path(temporary_directory) / "cache",
+            )
+            profile = ProviderProfile(
+                name="credential-target-binding",
+                protocol=ProviderProtocol.OPENAI_CHAT,
+                base_url=server_a.base_url,
+                models=[ModelMeta(model_id="mock-model")],
+                default_model_id="mock-model",
+            )
+            repository.save_profile(
+                profile,
+                credentials=ProviderCredentials(
+                    api_key="sk-provider-a",
+                    headers={"X-Bot-Profile": "provider-a"},
+                ),
+            )
+            route = repository.save_route(ModelRoute(profile_id=profile.id))
+            agent_runtime = AgentRuntime(
+                ModelRouter(repository, route_reader=repository),
+                ProviderRuntime(repository),
+            )
+
+            async with agent_runtime:
+                async with await agent_runtime.open_session(route.id) as old_session:
+                    first = await old_session.run("first-provider-a-request")
+                    self.assertEqual(first.output, "provider-a-response")
+
+                    # Change both the endpoint and its credential atomically.
+                    profile.base_url = server_b.base_url
+                    repository.save_profile(
+                        profile,
+                        credentials=ProviderCredentials(
+                            api_key="sk-provider-b",
+                            headers={"X-Bot-Profile": "provider-b"},
+                        ),
+                    )
+
+                    # The existing session remains pinned to A and must keep A's
+                    # original key rather than receiving B's newly stored key.
+                    second = await old_session.run("second-provider-a-request")
+                    self.assertEqual(second.output, "provider-a-response")
+
+                async with await agent_runtime.open_session(route.id) as new_session:
+                    third = await new_session.run("first-provider-b-request")
+                    self.assertEqual(third.output, "provider-b-response")
+
+            self.assertEqual(server_a.request_count, 2)
+            self.assertEqual(server_b.request_count, 1)
+            self.assertEqual(
+                [item["authorization"] for item in server_a.request_headers],
+                ["Bearer sk-provider-a", "Bearer sk-provider-a"],
+            )
+            self.assertEqual(
+                server_b.request_headers[0]["authorization"],
+                "Bearer sk-provider-b",
+            )
+            self.assertEqual(
+                [item["x-bot-profile"] for item in server_a.request_headers],
+                ["provider-a", "provider-a"],
+            )
+            self.assertEqual(
+                server_b.request_headers[0]["x-bot-profile"],
+                "provider-b",
+            )
+
     async def test_agent_runtime_pins_one_route_for_tools_runs_and_streams(self) -> None:
         server_a = self.make_server("runtime-profile-a")
         server_b = self.make_server("runtime-profile-b")
