@@ -230,14 +230,14 @@ class _ManagedStreamContext:
         except BaseException:
             await asyncio.shield(self._session._end_operation())
             raise
-        self._stream_context = self._session._agent.run_stream(
-            self._user_prompt,
-            conversation=self._session._conversation,
-            **self._run_options,
-        )
         self._capture_context = capture_run_conversation()
         self._captured_conversation = self._capture_context.__enter__()
         try:
+            self._stream_context = self._session._agent.run_stream(
+                self._user_prompt,
+                conversation=self._session._conversation,
+                **self._run_options,
+            )
             self._streamed = await self._stream_context.__aenter__()
         except BaseException as error:
             await self._session._persist_partial_from_error(
