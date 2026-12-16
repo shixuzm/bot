@@ -36,6 +36,16 @@
 - Postgres、Redis、Temporal、LangGraph 等独立工作流运行时；V1 先采用 SQLite 和自有状态机。
 - 长期向量记忆、知识图谱或跨用户多租户任务系统。
 
+### 2.3 与 PRD-02 Agent ConversationStore 的职责边界
+
+PRD-02 已实现独立的 Agent ConversationStore：负责保存 PydanticAI Conversation 消息历史、会话分支与 revision，并支持应用重启后继续对话。它不是 PRD-03 的 Task/Run/Event 数据库。
+
+- PRD-03 不重复实现第二套 Agent 消息历史存储；Task/Run/Event 数据仍由本阶段定义的领域 schema 和事务管理。
+- 本阶段负责定义 Conversation 与 Task/TaskRun 的关联元数据、关联建立/解除规则，以及恢复时如何确定有效的 conversation_id。
+- 关联元数据必须由 Bot 的应用层协调维护，不能把 PydanticAI SDK 的 Conversation 对象直接当作 Task 领域记录。
+- 当前 PRD-02 ConversationStore 与 Task 数据尚无跨领域原子事务。实现前必须选择可验证的一致性策略（例如同一 SQLite 数据库事务边界，或带 outbox/修复扫描的可恢复双写）；在决策和故障注入验收完成前，不得宣称任务与会话历史原子一致。
+- Task 终态、Attempt 终态或 Conversation 写入失败时，必须明确记录可恢复状态；不得静默丢弃消息，也不得自动重放工具副作用。
+
 ## 3. 核心领域对象
 
 | 对象 | 责任与最低字段 |
@@ -48,7 +58,7 @@
 | TaskRun | run_id、task_id、执行版本、触发原因、状态和创建时间 |
 | RunAttempt | attempt_id、run_id、序号、输入检查点、开始/结束时间、回执、错误分类 |
 | TaskEvent | event_id、schema_version、task_id、run_id（可空）、事件类型、来源、时间、payload 摘要 |
-| Conversation | conversation_id、模型/Profile 引用、创建/更新时间及关联任务 |
+| Conversation | 复用 PRD-02 ConversationStore 的 conversation_id、模型/Profile 引用、创建/更新时间及关联任务；本表只定义任务域关联元数据，不复制消息正文 |
 | ConversationMessage | message_id、conversation_id、顺序、角色、内容引用/内容、时间及关联 task/run |
 
 字段细节、索引和迁移方式应在实现前以 ADR 或数据模型说明固定；不得把 Agent SDK 对象直接序列化为数据库领域结构。
