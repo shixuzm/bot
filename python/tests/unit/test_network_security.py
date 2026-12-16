@@ -214,6 +214,12 @@ class SSRFGuardedNetworkBackendTests(unittest.IsolatedAsyncioTestCase):
             "100.64.0.1",
             "192.0.2.1",
             "198.18.0.1",
+            # NAT64 well-known prefix can encode an IPv4 destination.
+            "64:ff9b::7f00:1",
+            "64:ff9b::808:808",
+            # 6to4 and Teredo transition ranges are not accepted as public.
+            "2002:7f00:1::",
+            "2001::1",
         )
         for address in blocked_addresses:
             with self.subTest(address=address):
