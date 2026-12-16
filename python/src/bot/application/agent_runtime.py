@@ -179,14 +179,7 @@ class AgentSession:
     def run_stream(self, user_prompt: Any, **kwargs: Any) -> _ManagedStreamContext:
         """Stream a conversational turn; persist its settled Conversation on successful exit."""
         self._validate_run_options(kwargs)
-        return _ManagedStreamContext(
-            self,
-            self._agent.run_stream(
-                user_prompt,
-                conversation=self._conversation,
-                **kwargs,
-            ),
-        )
+        return _ManagedStreamContext(self, user_prompt, dict(kwargs))
 
     async def aclose(self) -> None:
         self._assert_loop()
@@ -213,9 +206,16 @@ class AgentSession:
 class _ManagedStreamContext:
     """Keep the conversation turn lock and model lease alive for the full stream context."""
 
-    def __init__(self, session: AgentSession, stream_context: Any) -> None:
+    def __init__(
+        self,
+        session: AgentSession,
+        user_prompt: Any,
+        run_options: Mapping[str, Any],
+    ) -> None:
         self._session = session
-        self._stream_context = stream_context
+        self._user_prompt = user_prompt
+        self._run_options = dict(run_options)
+        self._stream_context: Any = None
         self._entered = False
         self._streamed: Any = None
         self._capture_context: Any = None
@@ -230,6 +230,11 @@ class _ManagedStreamContext:
         except BaseException:
             await asyncio.shield(self._session._end_operation())
             raise
+        self._stream_context = self._session._agent.run_stream(
+            self._user_prompt,
+            conversation=self._session._conversation,
+            **self._run_options,
+        )
         self._capture_context = capture_run_conversation()
         self._captured_conversation = self._capture_context.__enter__()
         try:
