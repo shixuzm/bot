@@ -1,10 +1,10 @@
 # PRD-02：Provider 接入与本地凭据存储实施计划
 
-> **状态（2026-12-08）：** PRD-02.1 内部契约审查已完成；PRD-02.2 不可变 Adapter Registry 已实现，并通过测试分支与主分支 CI。Registry 支持协议查找、重复注册拒绝、未知协议异常及并发只读查询。真实 HTTP/SSE Adapter、PydanticAI 执行路径、Factory、模型目录和能力解析仍未实现；本地加密凭据存储与 ConfigRepository 的安全、恢复和一致性边界继续按本计划专项验收。
+> **状态（2026-12-16）：** PRD-02.1 内部契约审查已完成；PRD-02.2 不可变 Adapter Registry 已实现并通过 CI。PRD-02.3-A 已通过 Spike，并由 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Model/Provider 作为唯一 Agent 模型执行主路径。CI #441/#468/#478/#517 验证 Profile/凭据注入、固定 Route/ResolvedModel、Provider Runtime 租约及 AgentRuntime/AgentSession 基础执行；CI #509 验证共享 Client 关闭失败后的资源保留与重试清理；CI #532 验证 Profile 目标切换期间的 API Key 目标绑定；CI #543 验证 DNS 解析结果校验与 IP 固定连接、DNS rebinding 拦截、私网显式授权、HTTP 公网拒绝和环境代理隔离；CI #562/#564 验证 SQLite 多轮 Conversation 持久化、应用重启恢复、流式排队历史一致性、工具异常/取消的部分历史保存（131 项测试）；CI #566 验证 HTTP scheme 大小写处理；CI #569 验证 IPv4-mapped、IPv6 ULA、NAT64/6to4/Teredo 及其他特殊地址拒绝（135 项测试），边界检查、MCP 自检、依赖漏洞审计及许可证清单生成/上传全部通过。尚未完成：CLI/Worker/服务入口接线、GatewayProfile 与持久化目标类型、结构化输出/真实业务工具、模型目录与能力解析、额度查询、Provider 网络策略 UI、响应体/流事件资源上限、完整高并发/故障注入验收。本地加密凭据存储与 ConfigRepository 的跨资源一致性边界仍按本计划专项验收。
 > **前置基线：** PRD-01 已完成。
 > **内部存储边界：** 本地加密 Profile、凭据后端与远程缓存纳入 PRD-02 统一验收范围。
 > **产品需求：** [项目总 PRD](PRD.md)。
-> **架构决策：** [PRD-00](PRD-00.md)。
+> **架构决策：** [PRD-00](PRD-00.md)；[ADR-001：PydanticAI 原生 Provider 主路径](ADR-001-pydanticai-native-provider.md)。
 
 PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正式开发按项目规则直接进入 `main`。
 
@@ -12,17 +12,17 @@ PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正�
 
 | 子项 | 当前状态 | 下一步验收重点 |
 | --- | --- | --- |
-| PRD-02.1 内部契约 | 契约字段、默认值、流事件、凭据安全及依赖边界审查完成；对应 CI 全部通过 | 内部静态契约可进入验收；PydanticAI Agent/Provider/HTTP Client 的实际生命周期行为留在 02.3-A Spike 验证，不提前锁定强制 close/aclose API |
+| PRD-02.1 内部契约 | 契约字段、默认值、流事件、凭据安全及依赖边界审查完成；对应 CI 全部通过 | 静态契约基线可接受；Agent/Provider/HTTP Client 生命周期按 ADR-001 的原生 Provider 路径与 02.3-A 后续生产验收继续验证，不重新开启方案 Spike，也不并行维护第二调用路径 |
 | 本地 Profile/凭据存储 | 原子持久性、事务恢复、线程/多进程并发、失败关闭、口令加密密钥备份/恢复及崩溃可恢复密钥轮换均已实现并通过 CI | 外部 CredentialBackend 与 Profile 元数据的崩溃级跨资源恢复仍是明确限制；缓存隔离和迁移审查待完成 |
-| PRD-02.2 Adapter Registry | 已实现并通过 CI | 不可变启动期映射；重复注册拒绝、未知协议明确异常、协议字符串兼容查找、并发只读安全；真实 Adapter 接入留在 02.3-B |
-| PRD-02.3-A 集成 Spike（决策门） | 未实现 | 对照 PydanticAI 原生 OpenAI-compatible Model/Provider 与 Bot 自有契约桥接；两个独立 Mock 服务端验证工具调用、流式、Usage、取消、错误、凭据与资源生命周期；形成唯一主路径 ADR |
-| PRD-02.3-B OpenAI Chat Adapter | 未实现 | Spike 通过后实现内置 Provider 与可选 Gateway 的最小请求/响应、SSE、超时/取消/错误映射；同协议复用 Adapter，不重复解析实现 |
-| PRD-02.4 Router/Factory/ResolvedModel | 未实现 | 模型获取阶段解析一次 Route/Profile，产生固定目标 ResolvedModel；后续普通/工具续答/流式调用复用；配置变更需显式重新获取 |
+| PRD-02.2 Adapter Registry | 已实现并通过 CI | 不可变启动期映射；重复注册拒绝、未知协议明确异常、协议字符串兼容查找、并发只读安全；实际 Agent 模型调用由 02.3-A 原生 Provider 路径执行，不再把自定义 Adapter 作为必经路径 |
+| PRD-02.3-A 原生 Provider 集成与生产验收 | 方案 A 已由 ADR-001 选定；Profile/凭据 CI #441、Router/ResolvedModel/ProviderRuntime CI #468、AgentRuntime/AgentSession CI #478、Provider 凭据目标绑定 CI #532、多轮 Conversation SQLite 持久化 CI #562/#564 均通过 | 完成 CLI/Worker/服务启动入口接线、持久化 Route/Gateway 目标、结构化输出、真实业务工具、模型目录/能力解析、额度查询及高并发/关闭故障注入回归；方案 B 不启动，除非新 ADR 证明必要 |
+| PRD-02.3-B 自定义 Model/Adapter 桥接 | 不启动；ADR-001 已选方案 A | 仅当方案 A 被可重复测试证明无法满足明确且不可规避的协议/安全要求时，另立 ADR 评估；不得并行或自动回退 |
+| PRD-02.4 Router/Factory/ResolvedModel | `ModelRoute`/`ModelRouter`/不可变 `ResolvedModel`、`ProviderRuntime` 与 `AgentRuntime/AgentSession` 已初步实现；CI #468/#478 通过 | 完成 CLI/Worker/服务入口集成、Route 持久化、Gateway 目标类型、能力快照与完整 Agent 生命周期验收；配置变更需显式重新解析 |
 | PRD-02.5/02.6 Catalog 与 Capability | 未实现 | 可选目录、手动模型、UNKNOWN 状态、来源优先级、缓存与用户覆盖 |
 | PRD-02.7 DeepSeek 额度状态 | 未实现 | 只读官方额度接口、手动刷新、字段真实性和缓存失败策略 |
 | PRD-02.8 总体验收 | 未开始 | 完整测试、文档、CI 和无阻断级审查 |
 
-Registry 已按 PRD-02.2 实现并通过测试；不得提前创建空 Factory/具体 Adapter/Catalog 文件。后续按 02.3-A Spike 决策门与 02.3-B Adapter 切片逐项实施。
+Registry 已按 PRD-02.2 实现并通过测试；不得提前创建空 Factory/具体 Adapter/Catalog 文件。02.3-A 的主路径决策门已通过，后续按该原生 Provider 路径的生产验收项推进；02.3-B 自定义 Model/Adapter 桥接保持不启动，除非新 ADR 证明方案 A 无法满足明确且不可规避的要求。
 
 ## 2. 目标与成功结果
 
@@ -63,8 +63,9 @@ PRD-02 完成后应具备：
 - 通过能力声明和契约测试识别实际支持范围。
 - 不支持的参数必须按明确策略拒绝或安全省略，不能伪造成功。
 - 未知能力保持 UNKNOWN，不根据模型名称猜测。
-- Provider 核心不强制依赖任何一家厂商 SDK。
-- 若使用厂商 SDK，必须封装在独立 Adapter 内。
+- Bot 领域层和 Agent 业务逻辑不直接依赖厂商 SDK。
+- 已选方案 A 允许 PydanticAI 的受控 OpenAI-compatible Provider 在模型执行边界内使用 OpenAI SDK；不得再创建 Agent 业务层直连 SDK 的旁路。
+- 只有协议语义确实无法由受控原生 Provider 满足时，才评估独立 Adapter/自定义 Model，并记录 ADR。
 - 服务商 API 变更应尽可能限制在对应 Adapter。
 
 ## 4. 领域对象与职责
@@ -76,11 +77,11 @@ PRD-02 完成后应具备：
 | Protocol Adapter | 按外部协议构造请求、解析响应/流、归一化错误；相同协议可供直连 Provider 与 Gateway 共用 | 路由选择、任务调度 |
 | AdapterRegistry | 按协议标识注册和查找 Adapter，处理重复注册与未知协议 | 管理 Route/Profile 持久化 |
 | ModelRouter | 在模型获取阶段解析显式 Route，产生固定 ResolvedModel | 不代理每次生成请求，不做 V1 自动故障转移 |
-| Provider/Model Factory | 根据 ResolvedModel、Registry 和受控凭据句柄创建/管理运行时模型 | 额度、Worker、UI |
+| Provider/Model Factory / Runtime | `bot.integrations.pydantic_ai_runtime.ProviderRuntime.acquire(ResolvedModel)` 创建 PydanticAI Model、注入受控凭据回调并管理 Client 池/租约 | 不把 SDK 类型泄漏到 Agent 业务层或 `providers` 契约层；不做每轮重新路由 |
 | ModelCatalog | 获取、规范化模型目录 | 推测模型能力 |
 | ModelMetadata | 内部统一模型描述 | 绑定某一家 SDK 类型 |
 | CapabilityResolver | 合并能力来源和用户覆盖 | 将 UNKNOWN 自动转成支持 |
-| Agent Model Interface | 对 Agent 暴露统一调用方法 | 读取凭据或判断外部协议 |
+| Agent Model Interface | 已由 [ADR-001](ADR-001-pydanticai-native-provider.md) 选定 PydanticAI 原生 Model/Provider（方案 A）；Bot Router/Factory/ResolvedModel 负责固定目标、Profile 与受控凭据引用；Bot ModelClient 不作为 Agent 的必经调用层 | Agent 只使用一个由 Bot 创建和管理的 PydanticAI Model；不得在业务层直连 SDK、读取凭据或自行判断外部协议 |
 
 凭据通过独立 CredentialBackend/Secret Provider 抽象读取。PRD-02 不应把密钥明文放进普通 Profile 序列化、模型元数据、日志或异常文本。
 
@@ -163,7 +164,7 @@ PRD-02 完成后应具备：
 
 #### 迁移规则
 
-1. 当前 `settings.py` 和 `hello_agent.py` 是 PRD-01 遗留的开发兜底/自检路径；`hello_agent.py` 中直接创建的裸 OpenAI SDK Client 不是正式 Agent 模型调用路径。
+1. 当前 `settings.py` 和 `hello_agent.py` 是 PRD-01 遗留的开发兜底/自检路径；`hello_agent.py` 现在只读取旧 Settings 并报告配置状态，不创建 SDK Client，也不发送模型请求。
 2. 启动时不得自动把 `.env` 导入 Profile、覆盖已有 Profile、删除 `.env` 或将其秘密复制到其他位置。迁移必须是明确、可审查、可重复验证的用户主动操作。
 3. 未来执行显式迁移时，先校验协议、Base URL、模型 ID 和凭据，再通过 `ConfigRepository` 创建/更新 Profile 并写入凭据；不得把 API Key 写入 Profile，也不得在失败后报告迁移成功。
 4. 未配置模型时不创建默认模型；未配置 Base URL 时不得猜测用户的网关地址。若产品提供明确的官方服务预设，应由用户选择该预设后再生成对应地址。
@@ -201,31 +202,45 @@ PRD-02 完成后应具备：
 - Registry 测试不需要真实凭据、存储、厂商 SDK 或网络服务。
 - Provider 层依赖边界检查确认 Registry 只依赖领域协议枚举、Adapter 契约和 Provider 错误类型。
 
-### PRD-02.3：PydanticAI 集成 Spike 与 OpenAI Chat 执行路径
+### PRD-02.3：PydanticAI 原生 Provider 集成与生产验收
 
-本切片先执行 02.3-A Spike 决策门，再执行 02.3-B Adapter。Spike 未通过前不得开始完整 HTTP/SSE Adapter，也不得并行维护两套 Agent 模型调用主路径。
+本阶段已由 ADR-001 完成架构选型：**方案 A（PydanticAI 原生 OpenAI-compatible Model/Provider）是 Agent 唯一模型执行路径。** 不再把方案 A/B 作为未决二选一，也不并行维护两套请求、重试、流解析或错误映射系统。
 
-**02.3-A Spike：** 对照 PydanticAI 原生 OpenAI-compatible Model/Provider 与 Bot 自有契约桥接路径；至少两个独立 Mock 服务端覆盖普通请求、工具调用及续答、流式文本/工具调用、Usage、正常终态、错误、断流、超时、取消、自定义 Header、凭据脱敏、并发和资源关闭。输出唯一主路径 ADR、依赖/API 兼容结论和迁移影响。 当前 `python/src/hello_agent.py` 的裸 OpenAI SDK 客户端仅为临时自检骨架，不得作为第二条正式模型调用路径；Spike 通过后应迁移到确定的 PydanticAI 主路径或删除。
+已完成的验证基线：
+- PydanticAI 原生 Provider Spike 覆盖普通请求、工具调用及续答、流式文本、Usage、正常终态、错误、断流、超时、取消和外部 Client 生命周期。
+- Bot Profile/ConfigRepository/加密凭据集成验证 API Key 注入、轮换、撤销失败关闭和固定目标快照。
+- ModelRouter/ResolvedModel/ProviderRuntime 首轮实现及共享 Client 租约、事件循环隔离测试通过 CI #468。
+- AgentRuntime/AgentSession 已作为应用层唯一会话入口初步实现；CI #478 覆盖固定路由、工具调用/续答、普通/流式请求、流未结束时的关闭保护，以及取消一个流不影响兄弟会话。
 
-**02.3-B Adapter：** 首期唯一正式实现 OpenAI Chat Completions 兼容协议；支持普通请求、流式响应、自定义 Base URL、API Key、自定义 Header、模型 ID、超时和错误映射。Provider 与 Gateway 使用相同协议时复用 Adapter/传输基础设施；只有协议行为确有差异才拆分 Adapter，不因目标身份不同而复制解析逻辑。
+当前实施范围：
+- 将 AgentRuntime/AgentSession 接入正式 CLI、Worker 和服务启动入口；Agent 只接收 Bot 创建和管理的 PydanticAI Model。
+- 完成持久化 Route/Gateway 目标配置与模型映射；Route 只在模型获取阶段解析一次，后续调用复用同一 ResolvedModel。
+- 补齐真实业务工具、结构化输出、多轮历史持久化和生产配置端到端回归。
+- 使用至少两个独立 Mock 服务端验证内置直连与外部 OpenAI-compatible Gateway。
+- 验证凭据轮换/撤销、共享 Client、多 Agent 高并发、单请求取消隔离和 Runtime 关闭异常恢复。
+
+**方案 B 自定义 Model/Adapter 桥接不属于当前实施范围。** 只有方案 A 被可重复测试证明无法满足明确且不可规避的协议/安全要求时，才允许提交新 ADR 重新评估；不得将 B 作为自动回退或并行调用链。
 
 验收：
-
-- 请求构造、响应解析和流式事件有单元及契约测试。
-- 流结束、服务端错误和流中断可识别。
-- 服务端错误不得被误报为成功。
-- API Key 不进入日志、异常文本或测试快照。
-- 使用独立 Mock 服务端验证兼容行为。
-
-OpenAI Responses、Anthropic Messages、Gemini Native 在本阶段只保留扩展点或协议标识；没有独立实现和测试前不得标记为可用。
+- Agent 应用入口只有一个 Bot 管理的 PydanticAI Model/Provider 出站路径。
+- Route 只在模型获取阶段解析一次；多轮、工具续答和流式请求复用同一固定目标。
+- 凭据不进入 Agent Prompt、ResolvedModel 普通字段、日志、repr、异常或测试快照。
+- 至少两个独立 Mock 目标覆盖普通响应、工具调用、流式、Usage、错误、超时和取消。
+- 单请求取消只影响关联请求，不自动取消无关联并发请求。
+- ProviderRuntime 共享 Client 只在最后一个租约释放后关闭；活动租约存在时拒绝提前关闭。
+- CLI/Worker/服务接线、真实业务工具、结构化输出、多轮持久化及高并发/关闭故障注入全部通过后，才可将 PRD-02.3-A 标记完成。
 
 ### PRD-02.4：Model Router、Provider Factory 与 ResolvedModel
 
-交付：读取显式 Route；验证目标 Profile、协议、模型映射、能力和安全策略；从 Registry 取得 Adapter；通过 CredentialBackend 建立受控凭据句柄；在模型获取/选择阶段生成固定 ResolvedModel。Router 不进入每次生成请求的调用路径。
+已实现首轮 ModelRoute、ModelRouter、不可变 ResolvedModel、ProviderRuntime/ModelLease，以及应用层 AgentRuntime/AgentSession/BotApplication 组合入口。正式 Agent 会话通过 `AgentRuntime.open_session(route)` 创建：Router 在打开会话时解析一次，Runtime 获取模型租约，AgentSession 固定使用该模型；`run()`/`run_stream()` 不允许覆盖模型。
 
-ResolvedModel 固定 Route ID、目标类型、目标 Profile ID、协议、上游 model_id/映射、配置版本/快照标识和凭据引用；不得包含凭据明文。具体 DTO 可在 Spike 后依据真实 PydanticAI API 调整，但固定目标、不可隐式改绑和可控释放语义不得改变。
+后续交付：
+- Route 持久化、ProviderProfile/GatewayProfile 两种目标类型及目标模型映射。
+- 能力与协议兼容性快照；未知能力保持 UNKNOWN。
+- CLI/Worker/服务启动入口的 Runtime 装配；按事件循环创建/关闭 Runtime。
+- 生产高并发、取消、关闭异常恢复和凭据脱敏专项测试。
 
-验收：同一 ResolvedModel 的多轮普通调用、工具调用续答和流式请求复用固定目标；spy/counter 证明后续调用不再触发 Router；普通配置变化不改变旧绑定，显式重新获取才生效；凭据撤销阻断旧绑定请求，目标失败不自动切换；Client/Provider 关闭和并发安全有测试。
+验收：同一 AgentSession 的多轮普通调用、工具调用续答和流式请求复用同一 ResolvedModel；Profile/Gateway 配置变化只影响显式重新获取后的新会话；凭据撤销阻断旧会话后续请求；单请求取消不影响兄弟会话；活动 Session/租约存在时拒绝提前关闭共享 Client。
 
 ### PRD-02.5：模型目录与元数据规范化
 
@@ -402,6 +417,17 @@ python/
 
 ### 12.2 HTTP 请求与网络安全
 
+**实现状态记录（2026-12-10，CI Run #543）：**
+
+- 已在 ProviderProfile 增加默认关闭的 `allow_private_network` 策略字段，并将其快照到 ResolvedModel。未显式启用时，loopback、RFC1918、IPv6 ULA、link-local、保留地址及其他非公网目标均在连接层拒绝；云元数据/link-local 目标即使开启私网授权仍拒绝。
+- 已在实际 Provider TCP 连接层执行 DNS 解析和逐条地址校验；同一 DNS 响应中混入被禁止地址时整体失败。通过已验证的 IP 字面量建立 TCP 连接，保留原始域名用于 HTTP Host/TLS SNI，并在每次新建连接时重新解析，避免仅在配置保存阶段检查造成 DNS rebinding 绕过。
+- 已禁用 Provider HTTPX2 Client/Transport 的环境代理继承（`trust_env=False`），并保持自动重定向关闭（`follow_redirects=False`）。TLS 证书验证未关闭。
+- 明文 HTTP 只有在 `allow_private_network=True` 时才允许，且只允许已明确授权的本机/可信私网地址；明文 HTTP 访问公网地址仍然拒绝。scheme 判断统一使用 URL parser 的规范化结果，避免 `HTTP://` 等大小写形式绕过明文策略。
+- IP 分类采用“global 且非 reserved”才允许公网目标；额外拒绝 IPv4-mapped 未授权地址、NAT64 well-known 前缀、6to4、Teredo、IPv4/IPv6 link-local、multicast、unspecified、CGNAT 和文档/基准测试等特殊用途网段。私网授权只覆盖明确列出的 loopback、RFC1918 与 IPv6 ULA，不扩大到所有非公网地址。
+- CI #566 验证 scheme 大小写策略；CI #569 的 135 项测试覆盖 IPv4-mapped、IPv6 ULA、NAT64/6to4/Teredo 和其他特殊地址拒绝，并通过边界检查、MCP 自检、依赖漏洞审计及许可证清单生成/上传。HTTPX2/HTTPCore2 传输集成当前精确锁定为 2.18.1；升级时必须重新验证自定义 NetworkBackend 注入点。
+
+**仍未完成的边界：** `allow_private_network` 目前是 Profile 数据字段，尚未接入桌面/设置 UI 的显式风险提示与用户确认流程；模型目录、额度查询或后续新增的其他 HTTP 出站模块必须共用同等网络策略，不能因 Provider Runtime 已加固就默认视为整个应用所有出站请求均安全；响应体大小、流事件大小/数量和总请求资源预算仍需专项实现与测试。PRD-02 总体验收仍未完成。
+
 - Base URL 必须解析并校验 scheme、host、port 和路径；默认只允许 HTTPS。允许 HTTP 时仅限用户明确配置的本机/可信局域网场景，并给出明示风险。
 - 禁止 URL 中嵌入用户名、密码或 API Key；凭据只能通过受控 Header 注入。
 - 自定义 Header 必须校验名称和值，拒绝换行符及可能造成 Header 注入的控制字符；敏感 Header 在展示、日志和异常中脱敏。
@@ -477,7 +503,7 @@ python/
 
 ### 12.9 PydanticAI 集成与 Provider 执行路径决策门
 
-当前 Bot 已有自有 ModelClient、ProviderAdapter 和统一请求/响应/流事件契约；Agent Runtime 已选 PydanticAI。为避免同时维护两套完整模型抽象，PRD-02.3 实现真实 HTTP Adapter 前必须完成一次最小集成 Spike。
+当前 Bot 已定义 ModelClient、ProviderAdapter 和统一请求/响应/流事件契约；Agent 编排框架选择 PydanticAI，但 PydanticAI 的模型执行接入方式仍未决。为避免同时维护两套完整模型抽象，PRD-02.3 实现真实 HTTP Adapter 前必须完成一次最小集成 Spike。
 
 对照方案：
 1. **PydanticAI 原生 OpenAI 兼容路径：** 由 Bot Profile/Factory 提供 Base URL、模型 ID、凭据和请求配置，构造 OpenAICompatibleProvider 与 OpenAIChatModel。Bot 仍负责 Profile、凭据、模型目录、能力和安全校验；PydanticAI 负责模型执行适配。
@@ -496,85 +522,168 @@ Spike 必须覆盖：
 - 最终只保留一个 Agent 模型调用主路径；不得在 Agent 内部同时维护两套独立请求重试、流解析和错误归一化逻辑。
 - 现有 PRD-02.1 契约在 Spike 前保持不变；若决定调整，必须先记录 ADR、兼容性影响和迁移测试，不得直接删除已落地契约。
 - PydanticAI 的 Deferred Tools/ApprovalRequired 可用于工具级暂停，但 TaskPackage 级审批、审批持久化、授权校验和审计仍由 Bot 控制。
+#### 12.9.1 两种方案的真实含义与当前代码状态（审查修正，2026-12-08）
 
+**最终选型已确定：方案 A 是 Agent 唯一模型执行路径；方案 B 不实施，也不作为隐式回退。** A 与 B 是 Agent 模型执行架构候选，不是两次模型调用，也不是并行运行的双路由。内置 Provider Route 与外部 Gateway Route 则是模型目标来源，两者属于不同维度。
+
+| 代码/方案 | 当前事实 | 当前状态 |
+| --- | --- | --- |
+| Bot ModelClient / ProviderAdapter / AdapterRegistry | 保留厂商中立内部契约与不可变 Registry；不承载 PydanticAI Agent 的必经调用链 | 独立内部扩展点，不是 Agent 出站路径 |
+| PydanticAI 原生 Provider | 普通请求、工具调用/续答、流式文本、Usage、超时、错误、断流、取消及 Client 生命周期已有 Spike 覆盖 | 方案 A 的协议执行基础 |
+| ModelRoute / ModelRouter / ResolvedModel | 已实现；解析时读取 Profile 一次，生成不含秘密的不可变目标快照 | 核心路由已实现 |
+| ProviderRuntime / ModelLease | 已实现；共享 AsyncOpenAI Client、租约释放、事件循环隔离已有测试 | Runtime 核心已实现 |
+| AgentRuntime / AgentSession | 已实现应用层会话入口；固定 Route、工具续答、普通/流式请求、取消兄弟会话隔离通过 CI #478 | 应用层初版已实现；CLI/Worker/服务接线待完成 |
+| 方案 A | Bot 校验 Profile/Route、固定目标并管理凭据与 Runtime；PydanticAI 原生 Model/Provider 负责 Agent 模型执行 | 唯一选定路径 |
+| 方案 B | PydanticAI 自定义 Model → Bot ModelClient → Bot Adapter | 未实施；仅在 A 被明确证据证明无法满足不可规避要求时，通过新 ADR 重新评估 |
+
+因此，当前不存在两套并行 Agent 模型调用链。方案 A 的路由、Runtime 和应用层会话入口已有首轮实现；但 CLI/Worker/服务启动接线、持久化 Route/Gateway、结构化输出和生产生命周期压力验收尚未完成，PRD-02 整体仍未验收。
+
+#### 12.9.2 必须消除的接口职责冲突
+
+当前 PRD 同时出现两种表述：一处把 ModelClient 定义为 Agent 内核直接依赖的统一模型接口；另一处又要求优先采用 PydanticAI 原生兼容模型。若不先作架构决策，后续可能出现 Agent 直接调用 PydanticAI Provider、另一部分代码调用 Bot ModelClient 的双入口风险。
+
+- 若选方案 A：PydanticAI Model/Provider 是 Agent 唯一执行入口；Bot Router/Factory/ResolvedModel 负责固定目标、凭据引用和生命周期。必须明确 ModelClient 是被重新定位为其他内部消费者的可选端口，还是不再作为 Agent Runtime 的必经层；不得再为 Agent 保留第二个直连 SDK 入口。
+- 若选方案 B：PydanticAI Agent 只调用自定义 Model；自定义 Model 只调用 Bot ModelClient；ModelClient 只调用已解析 Adapter。Bot ModelClient 成为唯一模型出站端口。必须先扩展当前纯文本契约，支持工具调用、工具结果、结构化输出、流式工具增量和终态映射；不能丢弃 PydanticAI 消息部件。
+- **当前契约的实际阻断点：** ChatMessage.content 目前只有字符串；ModelRequest 只有 model_id/messages/temperature/max_tokens；ModelResponse 只有字符串 content 与 finish_reason/usage；ModelStreamEvent 只有 start/text_delta/usage/end/error。当前契约没有工具定义、工具调用 ID/参数、工具结果关联、结构化输出 Schema、多模态 content parts 或流式工具调用增量。故方案 B 现在无法无损承载 PydanticAI Agent 的完整工具调用与续答；这不是方案 A 的阻断项，也不能通过把 JSON 塞进 content 文本来绕过。
+- 若未来选择方案 B，必须先定义向后兼容的契约扩展：保留现有纯文本构造方式；增加有版本边界的内容部件、工具定义/选择、assistant tool calls、tool result、结构化输出约束、流式工具增量与终态；为未知部件定义拒绝/降级策略；为每项新增字段提供序列化兼容测试。只有扩展完成后才实现 PydanticAI 自定义 Model 桥接。
+- 两种方案都必须由 Bot 在模型获取阶段解析一次 Route，并固定 ResolvedModel；不能在每次 Agent 请求中重新选择 Route。
+- 两种方案都必须保证凭据不进入 Agent Prompt、普通序列化、日志或异常；Agent 不能直接读取 CredentialBackend。
+- 两种方案都必须保证共享 HTTP Client 的所有权唯一，Agent/Model 退出不能关闭其他 Agent 仍在使用的共享资源。
+
+#### 12.9.3 Spike 的补充验收矩阵
+
+| 验证项 | 方案 A 必须证明 | 方案 B 必须证明 |
+| --- | --- | --- |
+| 路由固定 | PydanticAI Model/Provider 持有已解析目标；多轮/工具续答不重新路由 | 自定义 Model 持有同一 ResolvedModel/ModelClient；续答不重新路由 |
+| 凭据边界 | Bot 安全地向 Provider 注入凭据；Agent 无法读取秘密 | 凭据只在 Bot Adapter/Client 边界使用 |
+| 唯一出站入口 | Agent 只有一个 Bot 创建和管理的 PydanticAI Model/Provider | Agent 只有一个自定义 Model，且其唯一依赖是 Bot ModelClient |
+| 工具调用 | PydanticAI 原生 OpenAI 模型正确执行工具调用和续答 | 工具定义、调用、结果和续答可无损穿过 Bot 契约 |
+| 流式/取消 | 流事件、Usage、错误和取消正确；取消只影响关联请求 | Bot StreamEvent 与 PydanticAI 流事件映射正确；取消只影响关联请求 |
+| 资源所有权 | Provider Runtime 持有共享 Client，Agent 不能提前关闭 | Bot Runtime 持有共享 Client，Model/Agent 不能提前关闭 |
+| 扩展成本 | 新增 OpenAI-compatible 目标复用 Provider，非兼容协议有清晰扩展方式 | 新协议只扩展 Bot Adapter，不污染 Agent 核心契约 |
+
+当前原生 Spike 仅覆盖方案 A 的基础对照行为（独立目标、工具调用、文本流、Usage、超时、错误、取消和 SDK Client 生命周期），并不覆盖 Bot 的 Router、ResolvedModel、CredentialBackend、Provider Runtime 和配置变更固定绑定，因此不能据此判定方案 A 已通过，也不能判定方案 B 已失败。
+
+
+#### 12.9.5 当前验证进展（2026-12-08）
+
+方案 A 的 Bot 边界集成已取得第一批自动化证据，但尚未达到 02.3-A 完整验收：
+
+- CI #437：原生 Provider 对照基线通过。
+- CI #440：HTTPX2/HTTPCore2 2.18.1 锁文件更新、依赖安装、单元测试、边界检查、MCP 自检、漏洞审计和许可证清单全部通过。
+- CI #441：新增 Bot Profile/ConfigRepository 集成测试全部通过；该测试使用真实本地加密凭据仓库，而非测试中硬编码 Profile/Key。
+- CI #468：首轮 ModelRouter/ResolvedModel/ProviderRuntime 集成实现通过全部 CI；依赖锁定、96 项单元测试、Provider 边界自检、MCP 自检、漏洞审计和许可证清单全部通过。
+- 新增 `providers/routing.py`：`ModelRouter.resolve()` 对每次解析只读取一次 Profile，生成不含秘密的不可变 `ResolvedModel`；Profile 更新只影响下一次显式解析。
+- 新增 `bot/integrations/pydantic_ai_runtime.py`：Runtime 根据 ResolvedModel 创建 PydanticAI Model；同一目标快照共享 AsyncOpenAI Client，按租约计数在最后一个租约释放后关闭；单个 Runtime 固定绑定一个事件循环，跨循环使用明确拒绝。
+- API Key 每次请求经异步凭据回调读取；自定义 Header 在 Client 创建时快照，更新 Header 需显式重新解析并创建新租约。自定义 Header 不允许覆盖内置认证头，以免绕过 API Key 轮换/撤销。
+- CI #478：应用层 `bot.application.agent_runtime.AgentRuntime` 与 `AgentSession` 通过端到端测试。会话只解析一次 Route；工具调用/续答、普通请求和流式请求复用同一固定模型；Profile 更新只影响新会话；流未结束时禁止释放 Session；取消一个流不会取消共享 Client 上的兄弟会话；活动 Session 阻止 Runtime 提前关闭。
+- CI #517：新增 `BotApplication` 组合入口，验证持久化 Route 到 AgentSession 的完整装配；关闭请求会阻止新会话，但不会取消已有会话；已有会话释放租约后可完成最终关闭。110 项测试、Provider 边界检查、MCP 自检、漏洞审计和许可证清单全部通过。
+- CI #509：修复共享 Client 关闭失败后的资源追踪；关闭失败时保留资源记录、阻止新租约，并允许 Runtime 重试清理。新增失败两次、第三次关闭成功的故障注入测试；109 项单元测试、Provider 边界检查、MCP 自检、漏洞审计和许可证清单全部通过。
+- AgentSession 不允许在单次 `run()`/`run_stream()` 或 `agent_options` 中覆盖 model；应用层只通过 `AgentRuntime.open_session(route)` 获取会话，避免重新引入第二个模型选择入口。
+- 同一 PydanticAI Model 在 API Key 轮换后，通过 OpenAI SDK 3.65.0 的异步 API-key provider 按请求读取新 Key；凭据撤销时在发出 HTTP 请求前失败关闭。
+- Profile 的 Base URL 更新不改变已创建 Model 的目标；只有显式重新读取 Profile 并创建新 Model 后才访问新目标。该测试验证固定目标快照行为，但不等同于生产 ModelRouter 已实现或证明 Router 只解析一次。
+- `ProviderCredentials` 的 repr 与普通序列化输出不包含测试密钥；Agent context 退出后外部创建的 SDK Client 仍由 Bot/测试所有者负责关闭。
+
+**仍未通过/尚未实现的验收项：**
+
+1. ModelRouter/ResolvedModel/ProviderRuntime 与应用层 AgentRuntime/AgentSession 已有首轮实现；仍需接入正式 CLI/Worker/服务启动入口，并补齐持久化 Route、Gateway 目标类型与完整应用装配。
+2. AgentRuntime 已有同一会话的工具调用/续答、普通请求和流式固定目标测试；仍需补齐真实业务工具集、结构化输出、多轮历史持久化和生产配置下的端到端回归。
+3. 基础共享 Client 租约、最后租约关闭、活动租约保护、取消一个流不影响兄弟会话已有测试；CI #509 已验证单个 Client 关闭连续失败后保留资源并由 Runtime 重试清理；多 Client 并行关闭、高并发压力和取消期间清理故障注入仍需专项验证。
+4. 单个 Runtime 绑定事件循环并拒绝跨循环使用已有测试；生产应用按事件循环创建/关闭 Runtime 的装配仍需验证。
+5. API Key 轮换/撤销已有测试；自定义 Header 采用目标快照，更新后需显式重新解析；日志、异常和运行时诊断的端到端脱敏仍需补充。
+6. `hello_agent.py` 已移除裸 SDK Client 创建；当前只读取旧 Settings 并输出配置状态，不属于正式 Agent Runtime，也不构成第二个客户端入口。生产入口稳定后可删除该旧配置自检脚本。
+
+因此，CI #478 证明方案 A 的应用层 AgentRuntime 已覆盖固定路由、工具、流式与并发取消的首轮端到端路径，但 CLI/Worker 接线、持久化 Route/Gateway 和生产生命周期压力验收仍未完成；PRD-02.3-A 保持未完成，PRD-02.3-B 不启动，main 不更新。
+#### 12.9.6 决策后的实施顺序
+
+1. 方案 A 已由 ADR-001 正式选定；不得再把 A/B 描述为尚待二选一，也不得并行接入 B。
+2. 完成 CLI、Worker 和服务启动入口的 AgentRuntime 装配；所有 Agent 会话通过 `AgentRuntime.open_session(route)` 创建。
+3. 完成 Route 持久化、GatewayProfile/目标类型、模型映射和能力快照。
+4. 补齐真实业务工具、结构化输出、多轮历史持久化，以及至少两个独立 Mock 目标的端到端回归。
+5. 验证多 Agent 高并发、单请求取消不影响无关联并发会话、租约释放和 Runtime 关闭异常恢复。
+6. 只有方案 A 被可重复测试证明无法满足明确且不可规避的协议/安全要求时，才允许提交新 ADR 重新评估方案 B；不得把 B 作为自动回退链。
+7. PRD-02.3-A 生产验收全部通过前，不将未验收内容同步到 `main`。
 
 ### 12.10 混合模型转接路由实施与验收
 
 #### 目标架构
 
-PRD-02 实施 Bot 自有统一模型调用入口，并在其后提供两类可选路由目标：
+混合路由描述的是**模型目标来源**，不是两套 Agent 模型执行框架。Agent 模型执行统一采用 ADR-001 选定的方案 A：PydanticAI 原生 OpenAI-compatible Model/Provider。Bot 在模型获取阶段解析并固定目标，ProviderRuntime 按 ResolvedModel 创建并管理运行时资源。
 
-- **Built-in Provider Route：** Bot 直接连接用户配置的模型服务，由 Provider Adapter 处理协议请求/响应。V1 默认使用此路径。
-- **External Gateway Route：** Bot 连接用户显式配置的模型网关公开 API。若网关提供 OpenAI Chat Completions 兼容接口，复用同一个 OpenAI Chat Adapter；只有网关协议或语义确有差异时才增加独立 Gateway-specific Adapter。LiteLLM Proxy 可作为兼容性测试对象或可选实例，不作为强制运行依赖，也不因参考而自动引入运行时依赖。
+V1 支持两类显式目标：
+
+- **Built-in Provider Route（默认）：** Bot 直接连接用户配置的模型服务。
+- **External Gateway Route（可选）：** Bot 连接用户明确配置的外部模型网关公开 API。若网关提供 OpenAI Chat-compatible API，则复用同一 PydanticAI 原生 Provider，仅目标 Base URL、凭据引用和模型映射不同；不因目标是 Gateway 就复制一套模型请求/流解析实现。
 
 逻辑调用链：
 
 ```text
 模型获取/解析阶段（只执行一次）
         ↓
-Bot Model Router：验证 Route/Profile/模型映射
+Bot ModelRouter：校验 Route/Profile/模型映射
         ↓
-ResolvedModel（固定目标、模型映射与执行句柄）
+ResolvedModel：不可变目标快照（不含秘密）
         ↓
-PydanticAI Agent Runtime 持有并复用
+Bot ProviderRuntime：创建/复用 PydanticAI Model/Provider 与共享 Client
         ↓
-后续每次生成请求（不重新选择 Route）
-        ├── 同一协议 Adapter → 固定 Provider 目标
-        └── 同一协议 Adapter → 固定 Gateway 目标
-            （仅协议/语义不同时才使用专用 Gateway Adapter）
+AgentRuntime.open_session(route)：创建固定目标 AgentSession
+        ↓
+AgentSession.run / run_stream：复用同一 Model/Provider
 ```
 
-注意：固定的是路由目标和解析配置，不是只建立一次网络连接。每次模型生成仍会向该固定目标发起网络请求。
+固定的是路由目标和解析配置，不是只建立一次网络连接。每次模型生成仍会向已固定的目标发起网络请求。
 
 #### 职责与配置边界
 
 | 概念 | 职责 | 不负责 |
 | --- | --- | --- |
-| ProviderProfile | 描述直连模型服务的协议、Base URL、模型、Header 与凭据引用 | 不负责路由策略或 Agent 生命周期 |
-| GatewayProfile | 描述外部网关地址、公开 API 协议、认证引用和网关侧模型映射 | 不保存凭据明文；不等同于具体模型 Provider |
+| ProviderProfile | 描述直连模型服务的协议、Base URL、模型、Header 与凭据引用 | 不保存凭据明文；不负责 Agent 编排 |
+| GatewayProfile（待实现） | 描述外部网关地址、公开 API 协议、认证引用和网关侧模型映射 | 不保存凭据明文；不等同于具体模型 Provider |
 | Route | 将 Agent/模型选择绑定到一个明确目标与模型标识 | V1 不隐式多目标切换 |
-| ModelRouter | 验证并解析 Route，选择一个确定目标，产生可审计决策 | V1 不做自动负载均衡、故障转移或模型降级 |
-| ProviderAdapter / ProtocolAdapter | 按协议处理请求、HTTP/SSE、响应和错误；OpenAI-compatible 协议可同时用于直连与 Gateway | 不选择路由目标、Agent 或审批策略 |
-| Gateway-specific Adapter（可选） | 仅处理与已支持协议存在实质差异的网关 API | 不为相同 OpenAI-compatible 语义复制一套解析实现 |
-
-具体 DTO 名称可在实现前按现有代码审查确定；不得为追求表格命名而提前创建重复实体。
+| ModelRouter | 验证并解析 Route，产生可审计的 ResolvedModel | 不代理每次生成请求，不做自动故障转移 |
+| ProviderRuntime | 根据 ResolvedModel 创建/复用 PydanticAI Model/Provider 和 HTTP Client，管理租约及资源关闭 | 不做每轮重新路由；不把 SDK 类型泄漏到通用 providers 契约层 |
+| PydanticAI 原生 Provider | 执行 OpenAI-compatible 模型请求、工具调用续答和流式响应 | 不管理 Bot Profile、凭据存储或路由策略 |
+| AgentRuntime / AgentSession | 应用层唯一会话入口；固定 ModelLease，管理 run/stream 活动操作和会话关闭 | 不重新路由、不允许单次调用覆盖模型、不管理 Provider 凭据 |
+| Bot ModelClient / AdapterRegistry | 保留厂商中立内部契约及独立消费者扩展点 | 不作为方案 A 下 Agent 的第二条模型出站路径 |
 
 #### V1 最小范围
 
-1. Agent 通过单一模型调用边界发起请求；该边界不得让 Agent 知道目标是内置 Provider 还是外部 Gateway。
-2. Route 显式绑定到一个 ProviderProfile 或 GatewayProfile，并明确 model_id；目标类型决定连接到直连服务还是网关，协议 Adapter 按协议复用；未知 Route 或目标配置错误时返回稳定错误。
-3. 内置 Provider Route 至少支持已选定的 OpenAI Chat Completions 兼容协议。
-4. External Gateway Route 首期支持经过测试的 OpenAI-compatible 网关 API；不得宣称支持所有网关私有功能。
-5. 内置直连与外部网关均遵循 Bot 内部请求、响应、流事件、取消和错误契约；对网关不支持的能力明确拒绝或标记 unsupported，不静默丢弃关键参数。
-6. 两条路径都必须应用同一套 URL/SSRF、TLS、超时、Header 注入、凭据脱敏和响应大小安全规则；但允许根据本地/可信网关场景设置明确受控的网络例外。
+1. Agent 只持有由 Bot 创建和管理的 PydanticAI Model，不直接创建 SDK Client、不读取凭据、不判断 Provider/Gateway 类型。
+2. Route 显式绑定到一个 ProviderProfile 或 GatewayProfile，并明确 model_id；目标类型决定固定上游地址和凭据引用。
+3. 内置 Provider Route 可独立运行，不要求外部 Gateway。
+4. External Gateway Route 首期仅承诺经过测试的 OpenAI-compatible API；不宣称支持所有网关私有功能。
+5. 两类目标复用同一 PydanticAI 原生 Provider 执行路径；协议不兼容时必须先定义独立能力和 ADR，不得偷偷切换到方案 B。
+6. 两类目标都必须遵循同一套 URL/SSRF、TLS、超时、Header 注入、凭据脱敏和响应安全规则；网络例外必须显式、受控并有测试。
 7. 路由决策和调用记录使用稳定关联 ID；日志只记录脱敏后的 Profile/Route ID、协议、模型、耗时、Usage（若可用）和错误类别，不记录 Key、Authorization 或敏感 Header。
+8. Route/Profile/Gateway 配置变更不改变既有 ResolvedModel；只有显式重新获取模型才应用新配置。
 
 #### 暂不纳入 V1
 
 - 自动故障切换或自动选择备用模型。
 - 多上游负载均衡、权重路由、动态路由和模型自动降级。
 - 熔断、全局限流、Key 池、虚拟 Key、租户级配额。
-- 把 Bot 路由独立部署为面向其他项目的公共 API 服务。
+- 将 Bot 路由独立部署为面向其他项目的公共 API 服务。
 - 对外部网关私有 API、私有数据库或管理面板的深度集成。
+- 为 Agent 并行维护 PydanticAI 原生路径与 Bot 自定义 Model/ModelClient 路径。
 
-#### 集成决策与 PydanticAI
+#### 当前实现与剩余工作
 
-本架构不推翻已选的 PydanticAI 原生 OpenAI-compatible 方案 A。方案 A 决定 PydanticAI 如何使用 OpenAI-compatible 模型；混合路由决定该兼容模型背后的请求目标是内置直连服务还是外部网关。两者需要在 Spike 中验证能否通过同一 Bot 路由配置创建 PydanticAI 模型实例，并确保 Agent 不持有凭据管理职责。
-
-若 PydanticAI 原生 Provider 无法在不泄漏凭据或绕过 Bot 安全校验的前提下持有已解析的固定目标与凭据注入边界，则必须先记录 ADR 和兼容性影响，再评估最小自定义 Model 适配；不得把每次请求重新路由作为默认实现，也不得并行维护两套 Agent 模型调用主路径。
+- 已实现：ModelRoute、ModelRouter、不可变 ResolvedModel、ProviderRuntime、ModelLease、AgentRuntime 和 AgentSession；CI #468/#478 已通过首轮自动化检查。
+- 尚待实现/验收：CLI/Worker/服务启动入口装配、持久化 Route、GatewayProfile/目标类型、网关模型映射、能力快照、真实业务工具、结构化输出、多轮历史持久化、多 Agent 并发压力和关闭异常恢复，以及两个独立 Mock 目标的完整端到端回归。
+- 在上述工作完成前，不得把外部 Gateway 目标标记为已交付，也不得把 PRD-02 整体标记为完成。
 
 #### 验收标准
 
 - [ ] Bot 不配置外部网关时，内置 Provider Route 可独立完成模型调用。
-- [ ] 用户可显式配置外部 Gateway Route，并通过 OpenAI-compatible API 完成模型调用。
-- [ ] Route 到 Profile/模型的解析确定、可测试、可审计。
-- [ ] 两种路由路径使用同一内部契约，覆盖普通响应、SSE、usage（若提供）、错误、超时和取消。
-- [ ] 至少两个独立 Mock 服务端分别验证内置直连与外部网关路径；测试不能用同一个 Mock 实例伪装两类目标。
+- [ ] 用户可显式配置外部 Gateway Route，并通过经测试的 OpenAI-compatible API 完成模型调用。
+- [ ] Route 到 Provider/Gateway 与模型的解析确定、可测试、可审计。
+- [ ] 两类目标使用同一 PydanticAI 原生模型执行路径；不产生第二套 Agent 出站调用链。
+- [ ] 普通响应、工具调用续答、流式、Usage、错误、超时和取消均有真实 Mock 回归。
+- [ ] 至少两个独立 Mock 服务端分别验证内置直连与外部网关；测试不能用同一个 Mock 实例伪装两类目标。
 - [ ] 凭据仅由 Bot 凭据边界注入；Agent 不读取 Key；日志、异常和快照无秘密泄漏。
 - [ ] 未知路由、能力不支持、配置错误和目标不可达均返回稳定错误，不发生静默模型切换。
-- [ ] 外部网关的非兼容扩展明确记录为不支持，不静默丢弃关键语义。
+- [ ] 单请求取消不影响无关联并发请求；共享 Client 只在最后租约释放后关闭。
 - [ ] V1 不实现自动故障切换、负载均衡、熔断、自动模型降级或公共网关部署。
-
 
 ### 12.11 模型获取时解析与固定路由复用（确认决策，2026-12-08）
 
@@ -860,3 +969,62 @@ T3 Code 的 ACP Provider 接入展示了外部 Agent Runtime 的适配方式。�
 - [ ] 未登记/不可信 Agent 不能读取 Bot 主凭据或越权访问工作区。
 - [ ] Agent 能力声明不等于权限授予；每次敏感动作由 Bot Policy/Approval 复核。
 - [ ] 与 Model Provider Adapter、TaskPackage、Worker 和 Application API 的契约边界清晰。
+
+
+### 12.22 Provider 能力真实性、实例隔离与协议回放（T3 Code 参考，2026-12-08）
+
+T3 Code 的 Provider 专项文档进一步明确：Provider 适配器不仅要归一化请求，还必须诚实声明上游能力、隔离 Provider 实例状态，并用真实协议记录验证编排语义。Bot 采用以下约束：
+
+- **能力只声明真实支持项：** fork、rollback、steering、subagent、approval、usage、stream resume 等能力必须由 Adapter 根据上游协议/运行时真实能力声明；上游不支持时标记 unsupported 或降级，不得用模拟行为伪造支持。
+- **权限不做假兼容：** 不得通过自动批准、吞掉审批请求或扩大默认权限来模拟上游缺失的权限模式。无法安全映射时明确拒绝或降级到更受限模式。
+- **实例状态按 Profile 隔离：** 同一协议/Driver 下的不同账户、凭据、模型目录、会话状态和缓存必须按 ProviderProfile/实例作用域隔离；禁止只按 Driver 类型共享可变状态。不得继承未由该实例配置的环境凭据。
+- **协议遵循与专用扩展分离：** 通用 ACP（未来专项）严格遵循公开协议；不能因某个第三方 Agent 的偏差在通用 Adapter 中增加私有分支。确有必要的厂商专用能力必须独立适配并经过 ADR。
+- **状态必须来自协议事实：** 启动阶段、Usage、额度重置、审批选项和会话状态必须来自上游明确事件/响应，不得用定时器或 UI 猜测。
+- **健康探测保持被动：** 后台模型目录/状态探测不得意外启动会话、MCP Server、Hook、登录流程或执行用户脚本；重型探测只在用户显式刷新/配置时执行。
+- **真实协议回放：** 对可获取的真实 Provider transcript 建立脱敏 fixture，回放时经过真实 Adapter、Orchestrator 和状态投影；手写协议帧仅用于纯逻辑/边界测试，不能替代真实协议兼容性验证。
+- **终态完整性：** 完成、取消、Provider 错误、进程退出等所有终态都必须结算挂起工具调用、审批请求和流状态。取消必须遵循 PRD-00/12.16 与本文件/12.20，不得因 Provider 内部早停缺陷而误取消其他请求。
+- **路径与资源边界：** 对符号链接工作区、外部上传附件、会话级 MCP Server 和 Provider 子进程分别测试；附件不得为了绕过 Provider 沙箱/审批而复制进项目工作区。
+
+必测场景：
+
+- [ ] 两个相同 Driver、不同 Profile/账户并发运行，凭据、缓存、会话和模型目录完全隔离。
+- [ ] 上游未支持的能力被明确标记，不会在 UI/API 中宣称可用。
+- [ ] 不支持权限模式时不会自动批准或扩大权限。
+- [ ] 健康探测不会启动用户会话、Hook、MCP Server 或登录流程。
+- [ ] 至少一个真实脱敏协议 transcript 经过 Adapter + Orchestrator + Projection 回放。
+- [ ] 完成、取消、错误和进程退出均能结算所有挂起请求/工具调用。
+- [ ] 符号链接工作区和附件路径不会突破工作区/审批边界。
+
+### 12.23 Agent Conversation 历史与持久化边界（实施状态，2026-12-16）
+
+本节记录 PRD-02 当前 Agent 会话主路径的实现状态。它描述的是模型对话上下文的保存与恢复，不等同于 PRD-03 的 Task/Run/Event 领域数据库。
+
+**当前实现：**
+
+- `BotApplication` 默认创建 `SQLiteConversationStore`，数据库位于 ConfigRepository 的配置目录下的 `conversations.sqlite3`；也允许通过构造参数注入其他 PydanticAI `ConversationStore` 实现。
+- `open_session(route, conversation_id=...)` 只在打开会话时解析一次模型路由。指定已有 ID 时从 Store 加载 Conversation；指定但尚不存在时创建该 ID；未指定时创建新会话。
+- `AgentSession.run()` 和 `run_stream()` 自动传递当前 Conversation。单个 AgentSession 的回合串行化，等待中的流式回合在取得 turn lock 后才读取最新 Conversation，避免排队时使用过期历史。
+- 成功回合保存完整 Conversation。PydanticAI AgentRunError、取消状态及 `capture_run_conversation()` 可提供的部分状态会在错误/取消路径尝试保存；取消仍按原语义传播。
+- 持久化失败后，当前 AgentSession 停止接受新回合，避免以旧历史重复执行可能已有副作用的工具。调用方应重新打开会话，并从最后一次成功提交的 Store 状态恢复。
+- SQLite Store 使用版本化 schema（当前版本 1）、父链式追加记录、revision 乐观并发检查和事务提交；并发 revision 冲突显式失败，不静默覆盖。
+- POSIX 环境下数据库目录/文件权限分别设为 0700/0600；SQLite 使用 WAL、外键约束和 FULL synchronous。该机制属于本地访问控制，不是静态数据加密。
+
+**安全与恢复边界：**
+
+- Conversation 内容目前以 SQLite 本地文件权限保护，**尚未实现静态加密**。不得将“凭据加密”或 Fernet 密钥轮换描述成会话数据库也已加密。
+- 默认 scope 为 `local-user`，这是当前单机应用的隔离标签，不是已完成的多用户身份认证或租户授权系统。
+- 当前会话记录尚未与 Task、TaskRun、RunAttempt、TaskStep 或 TaskEvent 建立正式外键/事务关联；不得把 ConversationStore 的提交视为任务事件的原子提交。
+- 目前没有据此宣称已完成会话保留/自动清理策略、用户可见导出/删除流程、全局备份一致性适配、跨设备同步或数据库灾难恢复演练。
+- 不得在恢复失败时自动重放工具调用。工具副作用的幂等、补偿与 OUTCOME_UNKNOWN 由 PRD-03/04 定义。
+
+**验收记录：**
+
+- [x] 应用重启后使用同一 conversation_id 打开会话，下一轮模型请求包含此前 user/assistant 消息。
+- [x] 单个会话的排队流式回合使用前一回合提交后的最新历史。
+- [x] 普通工具异常和流式取消路径有部分 Conversation 保存回归测试。
+- [x] SQLite revision 冲突由 Store 显式拒绝；持久化失败后当前 session fail closed。
+- [ ] 会话静态加密、密钥管理和崩溃恢复专项。
+- [ ] 会话保留/删除/导出、备份与恢复策略。
+- [ ] 与 PRD-03 Task/Run/Event 的关联及跨领域一致性策略。
+- [ ] 多进程/多实例竞争、磁盘满、I/O 故障和长时间高并发专项验收。
+

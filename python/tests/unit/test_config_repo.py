@@ -16,6 +16,7 @@ from bot.storage.credential_backend import EncryptedFileCredentialBackend
 from bot.storage.secure_store import SecureStore
 from bot.domain.models import ModelMeta, ProviderProfile, ProviderProtocol
 from providers.credentials import ProviderCredentials
+from providers.routing import ModelRoute
 
 
 def profile(name="Provider"):
@@ -56,6 +57,120 @@ class ConfigRepositoryTests(unittest.TestCase):
         self.assertNotIn("api-secret", self.repo.profiles_file.read_text())
         self.assertNotIn("api-secret", self.repo.secrets_file.read_text())
         self.assertNotIn("header-secret", self.repo.secrets_file.read_text())
+
+    def test_credentials_snapshot_returns_atomic_profile_version(self):
+        item = profile("versioned-credentials")
+        self.repo.save_profile(
+            item,
+            credentials=ProviderCredentials(api_key="versioned-secret"),
+        )
+
+        first_credentials, first_version = self.repo.get_credentials_snapshot(item.id)
+        self.assertEqual(first_credentials.api_key, "versioned-secret")
+        self.assertEqual(first_version, item.updated_at.isoformat())
+
+        item.base_url = "https://changed-provider.example/v1"
+        self.repo.save_profile(
+            item,
+            credentials=ProviderCredentials(api_key="rotated-versioned-secret"),
+        )
+        second_credentials, second_version = self.repo.get_credentials_snapshot(item.id)
+
+        self.assertEqual(second_credentials.api_key, "rotated-versioned-secret")
+        self.assertEqual(second_version, item.updated_at.isoformat())
+        self.assertNotEqual(first_version, second_version)
+
+    def test_route_round_trip_is_secret_free_and_profile_delete_cascades(self):
+        item = profile("route-owner")
+        self.repo.save_profile(
+            item,
+            credentials=ProviderCredentials(
+                api_key="route-owner-secret",
+                headers={"X-Route": "private-route-header"},
+            ),
+        )
+        route = ModelRoute(profile_id=item.id, model_id=None)
+        stored = self.repo.save_route(route)
+
+        loaded = self.repo.get_route(stored.id)
+        self.assertEqual(loaded.id, stored.id)
+        self.assertEqual(loaded.profile_id, item.id)
+        self.assertEqual(loaded.created_at, stored.created_at)
+        self.assertEqual(loaded.updated_at, stored.updated_at)
+        self.assertEqual(self.repo.list_routes(), [stored])
+        route_text = self.repo.routes_file.read_text(encoding="utf-8")
+        self.assertNotIn("route-owner-secret", route_text)
+        self.assertNotIn("private-route-header", route_text)
+        self.assertNotIn("api_key", repr(loaded))
+
+        self.repo.delete_profile(item.id)
+        self.assertIsNone(self.repo.get_profile(item.id))
+        self.assertIsNone(self.repo.get_route(stored.id))
+        self.assertEqual(self.repo.list_routes(), [])
+
+    def test_save_route_rejects_missing_profile_and_delete_is_idempotent(self):
+        with self.assertRaisesRegex(ValueError, "Provider Profile 不存在"):
+            self.repo.save_route(ModelRoute(profile_id="missing-profile"))
+        self.assertEqual(self.repo.list_routes(), [])
+        self.assertFalse(self.repo.delete_route("missing-route"))
+
+    def test_legacy_config_without_routes_file_reads_as_empty(self):
+        item = profile("legacy-no-routes")
+        self.repo._ensure_config_dir()
+        self.repo._write_json(
+            self.repo.profiles_file,
+            [item.model_dump(mode="json", exclude_none=True)],
+        )
+        self.repo._write_json(self.repo.secrets_file, {})
+        self.assertFalse(self.repo.routes_file.exists())
+        self.assertEqual(self.repo.list_routes(), [])
+        self.assertFalse(self.repo.routes_file.exists())
+
+    def test_route_transaction_recovers_after_interrupted_routes_document_write(self):
+        item = profile("route-transaction")
+        self.repo.save_profile(item)
+        route = ModelRoute(profile_id=item.id)
+        original_write = self.repo._write_json
+        calls = {"count": 0}
+
+        def fail_route_document_once(path, data):
+            calls["count"] += 1
+            if path == self.repo.routes_file and not calls["failed"]:
+                calls["failed"] = True
+                raise OSError("simulated routes document interruption")
+            return original_write(path, data)
+
+        calls["failed"] = False
+        self.repo._write_json = fail_route_document_once
+        try:
+            with self.assertRaisesRegex(OSError, "routes document interruption"):
+                self.repo.save_route(route)
+        finally:
+            self.repo._write_json = original_write
+
+        self.assertTrue(self.repo.journal_file.exists())
+        self.assertEqual(self.repo.routes_file.read_text(encoding="utf-8"), "[]")
+        recovered = self.repo.get_route(route.id)
+        self.assertIsNotNone(recovered)
+        self.assertEqual(recovered.profile_id, item.id)
+        self.assertFalse(self.repo.journal_file.exists())
+
+    def test_old_transaction_journal_preserves_existing_routes(self):
+        item = profile("legacy-journal-route")
+        self.repo.save_profile(item)
+        route = self.repo.save_route(ModelRoute(profile_id=item.id))
+        expected_routes = self.repo.routes_file.read_bytes()
+
+        metadata = [item.model_dump(mode="json", exclude_none=True)]
+        secrets = {item.id: {}}
+        self.repo._write_json(
+            self.repo.journal_file,
+            {"profiles": metadata, "secrets": secrets},
+        )
+
+        self.assertEqual(self.repo.get_route(route.id), route)
+        self.assertEqual(self.repo.routes_file.read_bytes(), expected_routes)
+        self.assertFalse(self.repo.journal_file.exists())
 
     def test_corrupt_secret_is_isolated_and_profile_can_be_deleted(self):
         first = profile("first")
@@ -176,6 +291,30 @@ class ConfigRepositoryTests(unittest.TestCase):
                 models=[ModelMeta(model_id="model-a")],
                 default_model_id="missing-model",
             )
+
+    def test_private_provider_network_requires_explicit_opt_in(self):
+        with self.assertRaisesRegex(ValueError, "allow_private_network"):
+            ProviderProfile(
+                name="implicit-local-http",
+                protocol=ProviderProtocol.OPENAI_CHAT,
+                base_url="http://127.0.0.1:8000/v1",
+            )
+
+        local_http = ProviderProfile(
+            name="explicit-local-http",
+            protocol=ProviderProtocol.OPENAI_CHAT,
+            base_url="http://127.0.0.1:8000/v1",
+            allow_private_network=True,
+        )
+        self.assertTrue(local_http.allow_private_network)
+
+        private_https = ProviderProfile(
+            name="explicit-private-https",
+            protocol=ProviderProtocol.OPENAI_CHAT,
+            base_url="https://192.168.10.20/v1",
+            allow_private_network=True,
+        )
+        self.assertTrue(private_https.allow_private_network)
 
     def test_base_url_port_must_be_in_valid_range(self):
         for port in ("invalid", "0", "65536"):
@@ -611,6 +750,45 @@ class ConfigRepositoryTests(unittest.TestCase):
         )
         self.assertTrue(backend.path.exists())
         self.assertFalse(repo.secure_store.key_file.exists())
+
+    def test_external_backend_delete_profile_cascades_persisted_routes(self):
+        class MemoryBackend:
+            def __init__(self):
+                self.values = {}
+
+            def get_secret(self, namespace, key):
+                return self.values.get((namespace, key), "")
+
+            def set_secret(self, namespace, key, value):
+                if value:
+                    self.values[(namespace, key)] = value
+                else:
+                    self.values.pop((namespace, key), None)
+
+            def delete_secret(self, namespace, key):
+                self.values.pop((namespace, key), None)
+
+        backend = MemoryBackend()
+        root = Path(self.temp.name)
+        repo = ConfigRepository(
+            config_path=root / "external-route-config",
+            cache_path=root / "external-route-cache",
+            credential_backend=backend,
+        )
+        item = profile("external-route-owner")
+        repo.save_profile(
+            item,
+            credentials=ProviderCredentials(api_key="external-route-secret"),
+        )
+        route = repo.save_route(ModelRoute(profile_id=item.id))
+
+        self.assertIsNotNone(repo.get_route(route.id))
+        repo.delete_profile(item.id)
+
+        self.assertIsNone(repo.get_route(route.id))
+        self.assertEqual(repo.list_routes(), [])
+        self.assertEqual(repo.get_credentials(item.id).api_key, "")
+        self.assertNotIn((item.id, "api_key"), backend.values)
 
     def test_injected_credential_backend_supports_write_and_delete(self):
         class MemoryBackend:

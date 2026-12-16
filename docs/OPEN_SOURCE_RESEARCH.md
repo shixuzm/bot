@@ -204,7 +204,7 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 | [agent-control-plane](https://github.com/jamarius-fortson/agent-control-plane) | 已读取 README、项目结构与 LICENSE；当前 LICENSE 为 MIT。项目描述零运行时依赖、SQLite 持久状态、DAG、审批、预算预留、操作登记与恢复。 | 可作为 PRD-03/04 轻量持久执行内核的对照样本。 | **重点研究最小实现**；先验证代码、测试和状态迁移，不直接引入依赖，也不因其支持 DAG 就把 DAG 加入 V1。 |
 | [DBOS Transact Python](https://github.com/DBOS-project/dbos-transact-py) | 已读取 README 与 LICENSE；当前 LICENSE 为 MIT。依赖 Postgres 提供持久工作流、队列、去重和并发控制。 | 适合未来需要多进程/分布式任务和长时间恢复时比较。 | **V1 暂不采用**。Bot 是本地优先应用，当前没有 Postgres 服务依赖；保留为 PRD-08 或规模化阶段候选。 |
 | [PydanticAI Deferred Tools](https://github.com/pydantic/pydantic-ai) | 官方文档提供 DeferredToolRequests/Results、ApprovalRequired、ApprovalRequiredToolset 与外部执行恢复机制。 | 可将模型提出的工具调用暂停并交给 UI/审批服务处理。 | **采用其作为 Agent 工具调用层的集成参考**；TaskPackage 级审批仍由 Bot 自己持久化和执行授权，不能仅依赖框架内存状态。 |
-| [PydanticAI Custom Models / Providers](https://ai.pydantic.dev/models/overview/) | 官方文档支持 OpenAICompatibleProvider、OpenAIChatModel 和自定义 Model。 | 避免 Bot 同时维护完整的 HTTP/SSE 模型协议层和 PydanticAI 模型层。 | **PRD-02.3 前必须完成集成 Spike**，比较原生兼容 Provider 与 Bot ModelClient 桥接；测试通过后确定唯一 Agent 调用路径。 |
+| [PydanticAI Custom Models / Providers](https://ai.pydantic.dev/models/overview/) | 官方文档支持 OpenAICompatibleProvider、OpenAIChatModel 和自定义 Model。 | 避免 Bot 同时维护完整的 HTTP/SSE 模型协议层和 PydanticAI 模型层。 | **已完成 PRD-02.3-A Spike，并由 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Provider 作为唯一 Agent 主路径**；Bot ModelClient 桥接不并行实施，只有新 ADR 证明存在不可规避缺口时才重新评估。 |
 | [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | 已读取官方 SDK 仓库与 LICENSE；当前 LICENSE 为 MIT。官方 SDK 提供 MCP Client/Server，并覆盖 stdio、Streamable HTTP 等传输。 | 为 MCP 工具挂载提供标准协议实现，减少自定义协议维护。 | **继续使用官方 SDK**；按锁定 SDK 版本和目标 MCP 规范建立兼容矩阵，不能把 SDK 版本等同于协议版本。 |
 | [LiteLLM](https://github.com/BerriAI/litellm) | 官方文档描述统一 Provider 参数、错误映射、路由、重试、回退和成本追踪。 | 适合网关化、多部署路由和大量 Provider 接入。 | **V1 不引入 Gateway/Router**。只参考 Provider 能力矩阵和错误映射；当前 PRD 明确不做自动重试、故障转移和 Key 池。 |
 
@@ -261,7 +261,7 @@ Bot 当前不需要整体替换技术栈。建议继续以 Python + PydanticAI +
 
 ### 8.6 下一步验证任务
 
-1. PRD-02.3 开始前完成 PydanticAI 原生 Provider 与自有 ModelClient 桥接的 Spike，并形成 ADR。
+1. [已完成] PRD-02.3-A Spike 已通过并形成 ADR-001，确定原生 OpenAI-compatible Provider 为唯一 Agent 模型执行路径；后续只补齐正式入口、会话持久化、目标凭据绑定与生产回归，不并行引入 ModelClient 桥接。
 2. PRD-03 编写前，基于 SQLite 设计 TaskPackage/ReviewDecision/TaskEvent 的最小持久化模型和迁移策略。
 3. PRD-03/04 明确外部副作用的未知结果状态、幂等键与恢复/人工核对流程。
 4. PRD-04.5 再评估子进程隔离、资源限制和沙箱后端；不将进程隔离等同于完整安全沙箱。
@@ -591,6 +591,10 @@ Agent Autoloop 的安全说明明确区分规则提示与实际权限边界：`a
 - [T3 Code 架构说明](https://github.com/pingdotgg/t3code/blob/main/docs/internals/01_architecture.md)。
 - [T3 Code ACP Provider 指南](https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-acp.md)。
 - [T3 Code Worktrees 指南](https://t3code.org/guides/worktrees)。
+- [T3 Code Provider 架构与适配规则](https://github.com/pingdotgg/t3code/blob/main/docs/internals/03_providers.md)。
+- [T3 Code Connection Runtime](https://github.com/pingdotgg/t3code/blob/main/docs/internals/09_connection-runtime.md)。
+- [T3 Code Environment Auth](https://github.com/pingdotgg/t3code/blob/main/docs/internals/04_environment-auth.md)。
+- 本轮源码核对基线：T3 Code `v0.1.15` 发布准备提交 `d6af543d8fe027daae8034d1edc6daa10ba3768b`（2026-12-08）；引用的 `main` 源码会继续变化，正式复用前必须重新固定 tag/commit。
 
 可借鉴机制：
 
@@ -602,6 +606,14 @@ Agent Autoloop 的安全说明明确区分规则提示与实际权限边界：`a
 6. **检查点与工作区隔离。** 每个任务/会话可拥有隔离工作区；快照不应为了保存状态污染用户分支。恢复工作区时必须同时考虑 Agent 会话是否能够回滚。
 7. **远程环境是独立信任边界。** 远程访问使用明确身份、认证通道、环境归属和撤销机制；网络连通不等于拥有执行权限。
 8. **外部 Agent 协议单独适配。** T3 的 ACP 用于控制外部编码 Agent；它不是模型 Provider API，也不替代 Bot 的 ModelRequest/Response/StreamEvent 契约。ACP 版本协商、命令参数数组、Agent 安装来源审查和权限模式值得作为未来 AgentRuntimeAdapter 的参考。
+9. **事务实现已在源码中交叉验证。** `apps/server/src/orchestration-v2/EventSink.ts` 的 `commitCommand` 路径先通过 CommandReceiptStore 对 commandId 做幂等预留，再写入规范化事件、应用投影、写入 Outbox、更新回执，并在事务提交后发布事件/唤醒副作用 Worker。重复 commandId 返回既有回执和事件，不重复执行写入。
+10. **副作用 Worker 的恢复与租约。** `apps/server/src/orchestration-v2/EffectWorker.ts` 显示 Worker 领取 Outbox 任务后通过 workerId/租约限制结算权，执行失败按次数与退避策略 retry，失去租约不能擅自完成；部分进程绑定副作用在无法安全重试时进入终态失败/恢复处理。单线程中的运行中副作用会阻塞后续副作用，属于 T3 的线程级顺序语义，不能直接转成 Bot 的并发任务取消策略。
+11. **命令回执语义必须清晰。** 持久化 ACK 代表命令意图已被接收/提交，不代表 Provider、检查点或 Git 等外部效果已完成；Bot 应分别暴露 CommandReceipt、Effect 状态和最终 Task/Attempt 状态。
+12. **实现参考不等于依赖。** T3 使用 TypeScript/Effect/SQLite 等自身技术栈；Bot 只吸收事务边界、幂等键、Outbox、租约、回放和状态机不变量，继续以 Python 自有契约实现。
+
+13. **Provider 能力与实例隔离。** T3 的 Provider 专项要求只声明上游真实支持的能力，不伪造 rollback/steering/approval 等行为；账户、会话、目录和凭据按 Provider 实例隔离，不能只按 Driver 类型共享状态。
+14. **协议回放优先于猜测。** 使用真实脱敏 transcript 回放真实 Adapter、Orchestrator 与 Projection；手写协议帧只适合纯逻辑和异常边界测试。健康探测不得意外启动会话、Hook、MCP Server 或登录流程。
+15. **客户端同步正确性。** 单一 Connection Supervisor 管理重试；连接状态和订阅同步状态分离；cursor 仅在事件成功应用后推进；重连不自动重放写操作；不完整快照中缺失的行不能直接推断为删除。
 
 对 Bot 的采用：
 - PRD-00：固定“内核/服务端拥有任务事实与执行权，客户端只展示和提交命令”的边界。
@@ -624,7 +636,9 @@ Agent Autoloop 的安全说明明确区分规则提示与实际权限边界：`a
 - [ARCO 论文](https://arxiv.org/abs/2606.21262)。
 - [ARCO 研究代码](https://github.com/zihangtian/ARCO)。
 
-ARCO 研究多步骤 Agent 的过程级奖励：针对每个动作生成自然语言评价标准，再按标准给出步骤分数，并研究评价标准/评分器与 Agent 策略共同演进。论文实验覆盖特定多跳问答任务和开源模型，不能据此推断其训练方案适用于所有 Bot 任务。
+ARCO（Adaptive Rubric CO-evolution）提出由共享骨干的 Rubric 模型为每个动作生成 K=3 条自然语言标准，并输出 Rubric 条件化步骤奖励；轨迹分解约束使步骤奖励总和与二元结果奖励相联系，Rubric 模型与策略在同一 on-policy rollout 上共同优化。论文报告 HotpotQA、2WikiMultiHopQA、MuSiQue 等多跳问答基准及两种开源模型。
+
+源码级核验发现，公开仓库只有 7 次提交，提供的是 HotpotQA + Qwen3-4B-Instruct-2507 的最小训练实现：GPT 教师轨迹预热、策略 π 与 Rubric 模型 μ 的 SFT、再进入共同演进 RL；默认使用 LoRA/bf16、vLLM、SimCSE 检索器，配置采用 2,000 条训练样本和 500 条评估样本，README 说明单张 80GB GPU 可运行 Qwen3-4B 设置。requirements.txt 固定了 torch 2.6.0、transformers 4.46.3、vllm 0.6.4.post1 等研究环境依赖。该仓库根目录未发现 LICENSE 文件（GitHub 内容接口对 LICENSE 返回 404），因此不能据此假定源码可再分发或可复制；只参考论文方法与公开说明，未经作者许可不复制代码或训练数据。其特定数据、模型、硬件和训练管线不能直接外推为通用 Bot 进化架构。
 
 可借鉴机制：
 - 把任务拆成可核验步骤，对每一步定义与当时上下文相关的评价标准，而非只给整个任务一个总分。
@@ -646,14 +660,20 @@ Bot 的安全化落地：
 - [React 组件库](https://github.com/arco-design/arco-design)。
 - [Vue 组件库](https://github.com/arco-design/arco-design-vue)。
 - [官方资源索引](https://github.com/arco-design/awesome-arco)。
+- [React 最新发布记录](https://github.com/arco-design/arco-design/releases)。
+- [Vue 最新发布记录](https://github.com/arco-design/arco-design-vue/releases)。
+- [Arco Design Mobile](https://github.com/arco-design/arco-design-mobile)。
 
-Arco Design 提供 React、Vue 和移动端组件体系、可定制主题与设计资源；官方 React 仓库标注 MIT。可借鉴的是设计系统治理方式：统一 Design Tokens、组件语义、主题、组件级定制、可复用业务组件、无障碍和文档化示例。
+Arco Design 提供 React、Vue 与移动 H5/WebView 组件体系、可定制主题和设计资源；React、Vue 与 Mobile 官方仓库均标注 MIT。以 2026-12-08 可见的 GitHub Releases 为准，React 最新发布标签为 2.66.17，Vue 最新发布标签为 2.59.0；但 React 仓库 main 分支 package.json 显示 2.66.16，说明“main 分支版本”与“最新发布标签”可能不同，Bot 不能仅凭 main 分支推断依赖版本，正式采用必须锁定具体发布标签/包版本并复核其依赖树。Mobile 库定位为移动 H5/WebView，提供 50+ 组件、按需引入、主题配置和 SSR 能力，不等于原生 Android/iOS 组件库。
+
+可借鉴的是设计系统治理方式：统一 Design Tokens、语义组件、全局/组件级主题配置、按需加载、组件文档与示例，以及桌面/移动不同交互密度的适配。公开 README 和主题文档可以证明其具备主题定制能力，但不能替代 Bot 对键盘导航、屏幕阅读器、对比度、焦点管理、触控目标和 reduced-motion 的独立无障碍审计。
 
 对 Bot 的采用：
 - PRD-07 建立 Bot 自己的设计 Token 与语义化组件层，统一颜色、间距、字体、状态、层级、圆角和动效；避免各页面硬编码视觉值。
 - 将常用 UI 组件、任务状态组件、审批组件、Artifact/Diff 视图和空/错误/加载状态沉淀为可复用组件。
 - 桌面端技术选型仍通过 PRD-07.1 Spike 决定；Arco React/Vue 是候选比较对象，不在本轮直接确定框架或增加依赖。
-- 采用前须复核目标版本、许可证、浏览器/Electron/目标平台支持、维护活跃度、依赖和无障碍质量。
+- 采用前须复核目标版本、许可证、浏览器/Electron/目标平台支持、维护活跃度、依赖和无障碍质量；版本选择以正式发布标签和锁文件为准，不使用浮动 main。
+- Mobile 组件只作为 H5/WebView 候选；若桌面产品需要原生移动端，必须另行评估原生 UI 技术栈，不能把 Mobile React 组件库当成原生控件。
 
 ### 11.4 Kosmos Arco：受约束的生成式 UI
 
@@ -662,8 +682,9 @@ Arco Design 提供 React、Vue 和移动端组件体系、可定制主题与设�
 - [Generative Blocks](https://docs.kosmos.computer/guide/generative-blocks)。
 - [Block Registry](https://docs.kosmos.computer/reference/block-registry)。
 - [Standards Map](https://docs.kosmos.computer/reference/standards-map)。
+- [Kosmos Arco 当前生成式 UI 渲染与目标 Registry 的状态说明](https://docs.kosmos.computer/guide/generative-blocks)。
 
-这里的 Arco 是 Kosmos 的生成式 UI 库，不是 Arco Design。其思路是把 Shell/工作区与 UI 组件词汇分离，Agent 只能从有类型、有 Schema 的组件/区块集合中组合界面；Registry Manifest 描述类型、参数 Schema、用途、适配规则、示例和渲染器，再由同一来源生成校验、JSON Schema、提示词词汇、文档与渲染映射。官方文档将统一 Block Registry 标为 planned，因此这里只作为架构方向，不视为成熟稳定依赖。
+这里的 Arco 是 Kosmos 的生成式 UI 库，不是 Arco Design。必须区分“当前实现”和“目标设计”：官方文档说明当前 Chat/生成应用渲染主要通过 OpenUI Lang（`@openuidev/lang-core`、`@openuidev/react-lang`、`@openuidev/react-ui`）；统一 `defineBlock()` / Block Registry 则仍明确标记为 planned。目标设计把 Shell/工作区与 UI 组件词汇分离，Agent 只能从有类型、有 Schema 的组件/区块集合中组合界面；Registry Manifest 描述稳定类型、参数 Schema、用途、适配规则、Golden Examples 和渲染器，再由同一来源生成运行时校验、JSON Schema、提示词词汇、文档与渲染映射。因此 Bot 只能借鉴其目标契约与治理思路，不能把 planned Registry 描述成现成稳定产品，也不能把 OpenUI Lang 的当前渲染能力误认为 Registry 已经落地。
 
 对 Bot 的采用：
 - PRD-07 可规划受约束的 UI Block Registry：组件类型白名单、版本化 Schema、运行时校验、渲染器映射、尺寸/输入适配和 Golden Examples。
@@ -674,13 +695,13 @@ Arco Design 提供 React、Vue 和移动端组件体系、可定制主题与设�
 
 ### 11.5 统一采用矩阵
 
-| 参考 | 纳入 Bot 的设计 | 主要阶段 | 不直接采用 |
-| --- | --- | --- | --- |
-| T3 Code | 服务端执行权、类型化客户端契约、事务 Outbox、工作区/检查点、远程身份 | PRD-00/03/04/04.5/06/07/08 | T3 Runtime、Effect/TS 技术栈、默认自动 Git 操作 |
-| ACP（T3 接入方式） | 可选 Agent Runtime Adapter、版本协商、命令参数与权限边界 | PRD-02 后续 ADR | 把 ACP 当模型 Provider 协议 |
-| ARCO | 步骤级 Rubric、可解释评分、锚定集、评价版本演进 | PRD-06/09 | V1 强化学习训练、无人监督自我评分 |
-| Arco Design | Token、组件规范、主题和可复用 UI | PRD-07 | 未经 Spike 就锁定 React/Vue 或依赖版本 |
-| Kosmos Arco | Schema 驱动 Block Registry、运行时校验、适配与安全渲染 | PRD-07 后续 | 任意代码生成、未成熟 Registry 的直接依赖 |
+| 参考 | 决策级别 | 纳入 Bot 的设计 | 主要阶段 | 不直接采用 |
+| --- | --- | --- | --- | --- |
+| T3 Code 核心架构 | **采纳原则，Bot 自有实现** | 服务端执行权、类型化客户端契约、事务 Outbox、幂等回执、租约/恢复、工作区/检查点、远程身份和多端同步 | PRD-00/03/04/04.5/06/07/08 | T3 Runtime、Effect/TS 技术栈、默认自动 Git 操作；不得照搬线程级取消语义 |
+| ACP（T3 接入方式） | **有条件采纳，V1 不接入** | 可选 Agent Runtime Adapter、协议版本协商、能力声明、参数数组与权限边界 | PRD-02 后续 ADR | 把 ACP 当模型 Provider 协议；在当前阶段引入第二条 Agent 主路径 |
+| ARCO | **采纳评价思想，不采纳训练管线** | 步骤级 Rubric、可解释诊断、锚定集、版本化评估器与离线对照 | PRD-06/09 | V1 强化学习训练、无人监督自我评分；未获许可复制研究代码/数据 |
+| Arco Design | **采纳设计系统原则，组件包有条件选型** | Token、组件规范、主题、可复用 UI、响应式/触控适配 | PRD-07 | 未经 Spike 就锁定 React/Vue 或依赖版本；将 H5 Mobile 库误作原生 UI |
+| Kosmos Arco | **仅采纳目标架构，后续验证** | Schema 驱动 Block Registry、运行时校验、适配与安全渲染 | PRD-07 后续 | 任意代码生成、把 planned Registry 当成已交付能力或直接依赖未成熟实现 |
 
 ### 11.6 采用门槛与后续验证
 
