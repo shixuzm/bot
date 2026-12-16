@@ -60,6 +60,7 @@ class ProviderProfile(BaseModel):
     name: str = Field(min_length=1)
     protocol: ProviderProtocol
     base_url: str = Field(min_length=1)
+    allow_private_network: bool = False
     models: list[ModelMeta] = Field(default_factory=list)
     default_model_id: str | None = None
     enabled: bool = True
@@ -92,6 +93,8 @@ class ProviderProfile(BaseModel):
             raise ValueError("Base URL 不允许嵌入用户名或密码，请使用凭据字段")
         if parsed.query or parsed.fragment:
             raise ValueError("Base URL 不允许包含 query 或 fragment")
+        if parsed.hostname and "%" in parsed.hostname:
+            raise ValueError("Base URL 不允许使用带作用域标识的 IP 地址")
         return value
 
     @field_validator("default_model_id")
@@ -106,6 +109,10 @@ class ProviderProfile(BaseModel):
 
     @model_validator(mode="after")
     def validate_model_ids(self) -> "ProviderProfile":
+        if urlsplit(self.base_url).scheme == "http" and not self.allow_private_network:
+            raise ValueError(
+                "HTTP Base URL 仅允许在显式启用 allow_private_network 后用于本机或可信内网"
+            )
         ids = [model.model_id for model in self.models]
         if len(ids) != len(set(ids)):
             raise ValueError("同一个 Provider 中不能存在重复模型 ID")

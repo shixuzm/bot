@@ -130,7 +130,7 @@
             <div class="card metric">
               <div class="label">真实模型客户端</div>
               <div class="value">未初始化</div>
-              <div class="small muted">空 Key 时 <code>hello_agent.py</code> 不构造 OpenAI client</div>
+              <div class="small muted"><code>hello_agent.py</code> 只读取旧配置；任何情况下都不创建 OpenAI client</div>
             </div>
             <div class="card metric">
               <div class="label">本地远程缓存</div>
@@ -147,7 +147,7 @@
               <tbody>
                 <tr>
                   <td><code>hello_agent.py</code></td>
-                  <td>读取临时 <code>.env</code> 单组参数；Key 为空时返回 <code>None</code>，不构造客户端</td>
+                  <td>只读取临时 <code>.env</code> 单组参数并报告状态；不创建客户端、不发起请求</td>
                   <td><span class="badge gray">空 Key 兜底通过</span></td>
                 </tr>
                 <tr>

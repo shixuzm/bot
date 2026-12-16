@@ -1,19 +1,19 @@
-"""临时客户端自检骨架：校验空 Key 兜底；PRD-02 将改为 Profile → pydantic-ai Model 工厂，不沿用裸 OpenAI client。"""
+"""Legacy .env configuration smoke check; never creates an SDK client or sends requests."""
 from bot.core.config import settings
 
 
-def build_openai_client():
-    if not settings.openai_api_key:
-        return None
-    from openai import OpenAI
-
-    return OpenAI(base_url=settings.openai_base_url or None, api_key=settings.openai_api_key)
-
-
 def main() -> None:
-    client = build_openai_client()
     print(f"env={settings.app_env} model={settings.openai_model or '(未配置)'}")
-    print("OpenAI 客户端已初始化" if client else "未配置 Provider Key，客户端留空；本地配置由 PRD-02 管理，.env 仅兜底")
+    if settings.openai_api_key:
+        print(
+            "检测到旧版 OPENAI_API_KEY 配置；此脚本只检查配置读取，"
+            "不会创建 SDK 客户端或发送模型请求。正式调用由 Bot Profile/Provider Runtime 管理。"
+        )
+    else:
+        print(
+            "未配置旧版 Provider Key；此脚本只检查配置读取，"
+            "不会创建 SDK 客户端或发送模型请求。"
+        )
 
 
 if __name__ == "__main__":

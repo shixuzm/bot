@@ -9,6 +9,13 @@ class ProviderNotFoundError(ProviderError):
     """请求的 Provider Profile 不存在。"""
 
 
+class RouteNotFoundError(ProviderError):
+    """请求的模型 Route 不存在。"""
+
+class StaleResolvedModelError(ProviderError):
+    """ResolvedModel 与当前 Profile 版本不一致，必须重新解析 Route。"""
+
+
 class UnsupportedProtocolError(ProviderError):
     """Adapter 不支持所选协议。"""
 
@@ -51,3 +58,19 @@ class ProviderResponseError(ProviderError):
 
 class StreamInterruptedError(ProviderError):
     """流式响应意外提前中断；调用方主动取消应原样传播 asyncio.CancelledError。"""
+
+
+class ProviderRuntimeClosedError(ProviderError):
+    """Provider Runtime 已关闭，拒绝新的模型租约。"""
+
+
+class ProviderRuntimeLoopError(ProviderError):
+    """Provider Runtime 被不同事件循环使用；拒绝跨循环共享异步 Client。"""
+
+
+class ActiveProviderLeasesError(ProviderError):
+    """Provider Runtime 仍有活动租约，拒绝提前关闭共享 Client。"""
+
+
+class ProviderClientCloseError(ProviderError):
+    """共享 HTTP Client 关闭失败；资源保留在 Runtime 中，可重试清理。"""

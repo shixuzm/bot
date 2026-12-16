@@ -13,9 +13,10 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from bot.domain.models import ProviderProfile, utc_now
 from providers.credentials import ProviderCredentials
+from providers.routing import ModelRoute
 from .paths import cache_dir as default_cache_dir
 from .paths import config_dir as default_config_dir
-from .paths import profiles_file, remote_cache_dir, secrets_file
+from .paths import profiles_file, remote_cache_dir, routes_file, secrets_file
 from .secure_store import SecureStore
 from .credential_backend import EncryptedFileCredentialBackend
 from ._filesystem import ensure_directory, fsync_directory
@@ -30,6 +31,7 @@ class ConfigRepository:
         self.cache_dir = Path(cache_path or default_cache_dir)
         self.profiles_file = self.config_dir / profiles_file.name
         self.secrets_file = self.config_dir / secrets_file.name
+        self.routes_file = self.config_dir / routes_file.name
         self.remote_cache_dir = self.cache_dir / remote_cache_dir.name
         self.journal_file = self.config_dir / "profiles.transaction.json"
         self.lock_file = self.config_dir / "profiles.lock"
@@ -68,6 +70,84 @@ class ConfigRepository:
                 if item.get("id") == profile_id:
                     return ProviderProfile(**item)
             return None
+
+    def list_routes(self):
+        with self._locked():
+            self._recover_transaction()
+            metadata = self._read_json(self.routes_file, [])
+            if not isinstance(metadata, list):
+                raise ValueError("Route 元数据根节点必须是数组")
+            return [ModelRoute(**item) for item in metadata]
+
+    def get_route(self, route_id):
+        with self._locked():
+            self._recover_transaction()
+            metadata = self._read_json(self.routes_file, [])
+            if not isinstance(metadata, list):
+                raise ValueError("Route 元数据根节点必须是数组")
+            for item in metadata:
+                if item.get("id") == route_id:
+                    return ModelRoute(**item)
+            return None
+
+    def save_route(self, route):
+        """保存不含秘密的 Route；Profile 引用和 Route 元数据通过同一事务提交。"""
+        if not isinstance(route, ModelRoute):
+            raise ValueError("route 必须是 ModelRoute")
+        self._ensure_config_dir()
+        with self._locked():
+            self._recover_transaction()
+            profiles = self._read_json(self.profiles_file, [])
+            secrets = self._read_json(self.secrets_file, {})
+            routes = self._read_json(self.routes_file, [])
+            if (
+                not isinstance(profiles, list)
+                or not isinstance(secrets, dict)
+                or not isinstance(routes, list)
+            ):
+                raise ValueError("本地 Profile、Route 或凭据文件结构损坏")
+            profile_data = next(
+                (item for item in profiles if item.get("id") == route.profile_id),
+                None,
+            )
+            if profile_data is None:
+                raise ValueError("Route 引用的 Provider Profile 不存在")
+
+            existing_data = next(
+                (item for item in routes if item.get("id") == route.id),
+                None,
+            )
+            created_at = (
+                ModelRoute(**existing_data).created_at
+                if existing_data is not None
+                else utc_now()
+            )
+            stored_route = route.model_copy(
+                update={"created_at": created_at, "updated_at": utc_now()}
+            )
+            new_routes = [item for item in routes if item.get("id") != route.id]
+            new_routes.append(stored_route.model_dump(mode="json", exclude_none=True))
+            self._commit_documents(profiles, secrets, new_routes)
+            return stored_route
+
+    def delete_route(self, route_id):
+        self._ensure_config_dir()
+        with self._locked():
+            self._recover_transaction()
+            profiles = self._read_json(self.profiles_file, [])
+            secrets = self._read_json(self.secrets_file, {})
+            routes = self._read_json(self.routes_file, [])
+            if (
+                not isinstance(profiles, list)
+                or not isinstance(secrets, dict)
+                or not isinstance(routes, list)
+            ):
+                raise ValueError("本地 Profile、Route 或凭据文件结构损坏")
+            new_routes = [item for item in routes if item.get("id") != route_id]
+            if len(new_routes) == len(routes):
+                return False
+            self._commit_documents(profiles, secrets, new_routes)
+            return True
 
     def save_profile(self, profile, api_key=None, credentials: ProviderCredentials | None = None):
         """保存 Profile 元数据；凭据必须通过独立参数传入，不挂载到 Profile 对象。"""
@@ -137,13 +217,21 @@ class ConfigRepository:
             self._recover_transaction()
             metadata = self._read_json(self.profiles_file, [])
             secrets = self._read_json(self.secrets_file, {})
-            if not isinstance(metadata, list) or not isinstance(secrets, dict):
-                raise ValueError("本地 Profile 或凭据文件结构损坏")
+            routes = self._read_json(self.routes_file, [])
+            if (
+                not isinstance(metadata, list)
+                or not isinstance(secrets, dict)
+                or not isinstance(routes, list)
+            ):
+                raise ValueError("本地 Profile、Route 或凭据文件结构损坏")
             # 不解密其他 Profile；损坏记录也可以被单独删除。
             new_metadata = [item for item in metadata if item.get("id") != profile_id]
+            new_routes = [
+                item for item in routes if item.get("profile_id") != profile_id
+            ]
             if self._uses_file_backend():
                 secrets.pop(profile_id, None)
-                self._commit_documents(new_metadata, secrets)
+                self._commit_documents(new_metadata, secrets, new_routes)
             else:
                 previous = {
                     "api_key": self.credential_backend.get_secret(profile_id, "api_key"),
@@ -152,7 +240,7 @@ class ConfigRepository:
                 try:
                     self.credential_backend.delete_secret(profile_id, "api_key")
                     self.credential_backend.delete_secret(profile_id, "headers")
-                    self._commit_documents(new_metadata, secrets)
+                    self._commit_documents(new_metadata, secrets, new_routes)
                 except Exception as exc:
                     rollback_failures = self._restore_external_secrets(profile_id, previous)
                     if rollback_failures:
@@ -254,6 +342,53 @@ class ConfigRepository:
             headers = self._read_headers(profile_id)
             return ProviderCredentials(api_key=api_key or "", headers=headers)
 
+    def get_profile_and_api_key_snapshot(
+        self, profile_id
+    ) -> tuple[ProviderProfile | None, str | None]:
+        """原子读取 Profile 目标与 API Key，防止 Key 被发送到已更换的目标。"""
+        with self._locked():
+            self._recover_transaction()
+            metadata = self._read_json(self.profiles_file, [])
+            if not isinstance(metadata, list):
+                raise ValueError("Profile 元数据根节点必须是数组")
+            profile_data = next(
+                (item for item in metadata if item.get("id") == profile_id),
+                None,
+            )
+            profile = (
+                ProviderProfile(**profile_data)
+                if profile_data is not None
+                else None
+            )
+            api_key = self.credential_backend.get_secret(profile_id, "api_key")
+            return profile, api_key or None
+
+    def get_credentials_snapshot(
+        self, profile_id
+    ) -> tuple[ProviderCredentials, str | None]:
+        """原子读取凭据与 Profile 版本，防止旧目标混入新 Profile Header。"""
+        with self._locked():
+            self._recover_transaction()
+            metadata = self._read_json(self.profiles_file, [])
+            if not isinstance(metadata, list):
+                raise ValueError("Profile 元数据根节点必须是数组")
+            profile_data = next(
+                (item for item in metadata if item.get("id") == profile_id),
+                None,
+            )
+            profile_version = (
+                ProviderProfile(**profile_data).updated_at.isoformat()
+                if profile_data is not None
+                else None
+            )
+            api_key = self.credential_backend.get_secret(profile_id, "api_key")
+            headers = self._read_headers(profile_id)
+            credentials = ProviderCredentials(
+                api_key=api_key or "",
+                headers=headers,
+            )
+            return credentials, profile_version
+
     def get_api_key(self, profile_id):
         """兼容旧调用方；新代码应使用 get_credentials。"""
         return self.get_credentials(profile_id).api_key
@@ -322,9 +457,13 @@ class ConfigRepository:
             else:
                 yield
 
-    def _commit_documents(self, metadata, secrets):
-        # 日志先持久化；任一文件替换中断后，下次访问会将两份目标文档补齐。
-        journal = {"profiles": metadata, "secrets": secrets}
+    def _commit_documents(self, metadata, secrets, routes=None):
+        # 日志先持久化；Profile/Route/Secret 任一替换中断后，下次访问补齐全部目标文档。
+        if routes is None:
+            routes = self._read_json(self.routes_file, [])
+        if not isinstance(routes, list):
+            raise ValueError("Route 元数据根节点必须是数组")
+        journal = {"profiles": metadata, "secrets": secrets, "routes": routes}
         self._write_json(self.journal_file, journal)
         self._recover_transaction()
 
@@ -332,13 +471,21 @@ class ConfigRepository:
         if not self.journal_file.exists():
             return
         journal = self._read_json(self.journal_file, {})
-        if not isinstance(journal, dict) or not isinstance(journal.get("profiles"), list) or not isinstance(journal.get("secrets"), dict):
-            raise ValueError("Profile 事务日志损坏，拒绝覆盖现有配置")
+        if (
+            not isinstance(journal, dict)
+            or not isinstance(journal.get("profiles"), list)
+            or not isinstance(journal.get("secrets"), dict)
+            or ("routes" in journal and not isinstance(journal["routes"], list))
+        ):
+            raise ValueError("本地配置事务日志损坏，拒绝覆盖现有配置")
         if "key_rotation" in journal:
             self._recover_key_rotation(journal)
             return
         self._write_json(self.profiles_file, journal["profiles"])
         self._write_json(self.secrets_file, journal["secrets"])
+        # 旧版本事务日志没有 routes 字段；恢复时保留现有 Route 文件，不做降级覆盖。
+        if "routes" in journal:
+            self._write_json(self.routes_file, journal["routes"])
         self.journal_file.unlink(missing_ok=True)
         fsync_directory(self.journal_file.parent)
 

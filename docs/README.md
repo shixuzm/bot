@@ -9,6 +9,7 @@
 - [PRD-00 产品基础设定与架构边界](PRD-00.md) — 长期产品边界、架构和技术决策
 - [PRD-01 Python 项目骨架交付记录](PRD-01.md) — PRD-01 实际交付与验证记录
 - [PRD-02 Provider 接入与本地凭据存储](PRD-02.md) — Provider 接入、本地凭据存储切片与验收标准
+- [ADR-001：PydanticAI 原生 Provider 主路径](ADR-001-pydanticai-native-provider.md) — Agent 唯一模型执行路径、凭据/路由/资源边界与未完成验收门槛
 - [PRD-03 任务与人工审查](PRD-03.md) — TaskPackage 版本、任务状态机、审批授权、事件持久化与恢复计划
 - [PRD-04 Worker 执行](PRD-04.md) — 同进程串行 Worker、有限执行轮次、暂停/恢复与结果回传计划
 - [PRD-04.5 Worker 进程隔离](PRD-04.5.md) — 子进程执行后端、工作区隔离、资源限制、取消与崩溃恢复
@@ -23,7 +24,7 @@
 
 ## 文档分工
 
-根目录 `README.md` 是首次运行和自检入口；PRD.md 是项目总需求、阶段索引和依赖路线；PRD-00.md 记录长期架构约束；PRD-01.md 记录已完成的骨架交付事实；PRD-02.md 规划 Provider 接入与本地凭据存储实现；PRD-03.md 规划任务版本、持久化和人工审查；PRD-04.md 规划同进程串行 Worker 执行；PRD-04.5.md 规划 Worker 子进程隔离；PRD-05.md 规划内部协作消息；PRD-06.md 规划结果汇聚与证据验收；PRD-07.md 规划桌面工作台与升级迁移；PRD-08.md 规划后置远程 Worker；PRD-09 规划独立于 Agent Runtime 的底层进化引擎；PRD-10 规划独立于 Agent Runtime 的底层知识库；OPEN_SOURCE_RESEARCH.md 记录跨平台开源调研、证据与采用决策；OPEN_SOURCE_REFERENCE.md 记录用户指定/确认项目的参考档案和横向对照。两份开源文档均为参考资料，不自动授权复制代码或引入依赖。
+根目录 `README.md` 是首次运行和自检入口；PRD.md 是项目总需求、阶段索引和依赖路线；PRD-00.md 记录长期架构约束；PRD-01.md 记录已完成的骨架交付事实；PRD-02.md 规划 Provider 接入与本地凭据存储实现；ADR-001-pydanticai-native-provider.md 记录已选定的 PydanticAI 原生 Provider 主路径及其生产验收门槛；PRD-03.md 规划任务版本、持久化和人工审查；PRD-04.md 规划同进程串行 Worker 执行；PRD-04.5.md 规划 Worker 子进程隔离；PRD-05.md 规划内部协作消息；PRD-06.md 规划结果汇聚与证据验收；PRD-07.md 规划桌面工作台与升级迁移；PRD-08.md 规划后置远程 Worker；PRD-09 规划独立于 Agent Runtime 的底层进化引擎；PRD-10 规划独立于 Agent Runtime 的底层知识库；OPEN_SOURCE_RESEARCH.md 记录跨平台开源调研、证据与采用决策；OPEN_SOURCE_REFERENCE.md 记录用户指定/确认项目的参考档案和横向对照。两份开源文档均为参考资料，不自动授权复制代码或引入依赖。
 
 ## 当前仓库目录结构
 
@@ -133,7 +134,7 @@ bot/
 
 ## 自检入口
 
-Python Agent 骨架：
+旧版 `.env` 配置读取自检（不创建 SDK 客户端、不发起模型请求）：
 
 ```bash
 cd python && .venv/bin/python src/hello_agent.py
@@ -169,7 +170,7 @@ cd python && python -m unittest discover -s tests -t . -v
 - Agent 起步框架：pydantic-ai；其他框架按实际需求评估。
 - MCP：作为外部工具挂载通道。
 - PRD-00、PRD-01：已完成。
-- PRD-02：基础内部契约代码已落地并通过 CI 边界自检；当前优先完成 PRD-02.1 完整验收；本地凭据安全专项的近期实现与 CI 检查已通过，但 PRD-02 整体仍未验收，跨资源恢复边界、缓存隔离和迁移审查仍待完成。随后依序推进 PRD-02.2 Adapter Registry、PRD-02.3-A PydanticAI/固定路由 Spike，再实施 HTTP Adapter、Factory、模型目录和能力解析。PRD-09 与 PRD-10 已完成架构计划，均尚无运行时代码。
+- PRD-02：`main` 当前仍保留已验收的内部契约基线；`testing` 已实现 PRD-02.2 不可变 Adapter Registry、方案 A/ADR-001、ModelRoute/ModelRouter/ResolvedModel、`bot.integrations.pydantic_ai_runtime.ProviderRuntime` 和应用层 `bot.application.agent_runtime.AgentRuntime/AgentSession`。CI #478 已通过固定路由、工具/流式、共享 Client 租约与取消兄弟会话隔离检查；CLI/Worker/服务入口接线、持久化 Route/Gateway 目标和完整生命周期压力回归仍待完成。HTTP Adapter、模型目录与能力解析也未完成。PRD-09 与 PRD-10 已完成架构计划，均尚无运行时代码。
 
 ## 开发规则
 
