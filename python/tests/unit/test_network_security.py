@@ -157,6 +157,81 @@ class SSRFGuardedNetworkBackendTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(delegate.calls, [("1.1.1.1", 443)])
 
+    async def test_ipv4_mapped_private_address_requires_private_opt_in(self):
+        blocked_delegate = FakeBackend()
+
+        async def resolver(host, port):
+            return [addrinfo("::ffff:192.168.1.20", port)]
+
+        blocked = SSRFGuardedNetworkBackend(
+            backend=blocked_delegate,
+            resolver=resolver,
+        )
+        with self.assertRaises(httpcore2.ConnectError):
+            await blocked.connect_tcp("mapped.example", 443, timeout=1)
+        self.assertEqual(blocked_delegate.calls, [])
+
+        allowed_delegate = FakeBackend()
+        allowed = SSRFGuardedNetworkBackend(
+            allow_private_network=True,
+            backend=allowed_delegate,
+            resolver=resolver,
+        )
+        await allowed.connect_tcp("mapped.example", 443, timeout=1)
+        self.assertEqual(allowed_delegate.calls, [("192.168.1.20", 443)])
+
+    async def test_ipv6_unique_local_requires_private_opt_in(self):
+        blocked_delegate = FakeBackend()
+
+        async def resolver(host, port):
+            return [addrinfo("fd12:3456:789a::1", port)]
+
+        blocked = SSRFGuardedNetworkBackend(
+            backend=blocked_delegate,
+            resolver=resolver,
+        )
+        with self.assertRaises(httpcore2.ConnectError):
+            await blocked.connect_tcp("private-v6.example", 443, timeout=1)
+        self.assertEqual(blocked_delegate.calls, [])
+
+        allowed_delegate = FakeBackend()
+        allowed = SSRFGuardedNetworkBackend(
+            allow_private_network=True,
+            backend=allowed_delegate,
+            resolver=resolver,
+        )
+        await allowed.connect_tcp("private-v6.example", 443, timeout=1)
+        self.assertEqual(allowed_delegate.calls, [("fd12:3456:789a::1", 443)])
+
+    async def test_special_use_ranges_remain_blocked_even_with_private_opt_in(self):
+        blocked_addresses = (
+            "0.0.0.0",
+            "::",
+            "169.254.1.1",
+            "fe80::1",
+            "224.0.0.1",
+            "ff02::1",
+            "100.64.0.1",
+            "192.0.2.1",
+            "198.18.0.1",
+        )
+        for address in blocked_addresses:
+            with self.subTest(address=address):
+                delegate = FakeBackend()
+
+                async def resolver(host, port, address=address):
+                    return [addrinfo(address, port)]
+
+                backend = SSRFGuardedNetworkBackend(
+                    allow_private_network=True,
+                    cleartext_http=True,
+                    backend=delegate,
+                    resolver=resolver,
+                )
+                with self.assertRaises(httpcore2.ConnectError):
+                    await backend.connect_tcp("special.example", 80, timeout=1)
+                self.assertEqual(delegate.calls, [])
+
     async def test_dns_timeout_is_mapped_to_connect_timeout(self):
         delegate = FakeBackend()
 
