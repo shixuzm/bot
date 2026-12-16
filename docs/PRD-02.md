@@ -994,3 +994,36 @@ T3 Code 的 Provider 专项文档进一步明确：Provider 适配器不仅要�
 - [ ] 完成、取消、错误和进程退出均能结算所有挂起请求/工具调用。
 - [ ] 符号链接工作区和附件路径不会突破工作区/审批边界。
 
+### 12.23 Agent Conversation 历史与持久化边界（实施状态，2026-12-16）
+
+本节记录 PRD-02 当前 Agent 会话主路径的实现状态。它描述的是模型对话上下文的保存与恢复，不等同于 PRD-03 的 Task/Run/Event 领域数据库。
+
+**当前实现：**
+
+- `BotApplication` 默认创建 `SQLiteConversationStore`，数据库位于 ConfigRepository 的配置目录下的 `conversations.sqlite3`；也允许通过构造参数注入其他 PydanticAI `ConversationStore` 实现。
+- `open_session(route, conversation_id=...)` 只在打开会话时解析一次模型路由。指定已有 ID 时从 Store 加载 Conversation；指定但尚不存在时创建该 ID；未指定时创建新会话。
+- `AgentSession.run()` 和 `run_stream()` 自动传递当前 Conversation。单个 AgentSession 的回合串行化，等待中的流式回合在取得 turn lock 后才读取最新 Conversation，避免排队时使用过期历史。
+- 成功回合保存完整 Conversation。PydanticAI AgentRunError、取消状态及 `capture_run_conversation()` 可提供的部分状态会在错误/取消路径尝试保存；取消仍按原语义传播。
+- 持久化失败后，当前 AgentSession 停止接受新回合，避免以旧历史重复执行可能已有副作用的工具。调用方应重新打开会话，并从最后一次成功提交的 Store 状态恢复。
+- SQLite Store 使用版本化 schema（当前版本 1）、父链式追加记录、revision 乐观并发检查和事务提交；并发 revision 冲突显式失败，不静默覆盖。
+- POSIX 环境下数据库目录/文件权限分别设为 0700/0600；SQLite 使用 WAL、外键约束和 FULL synchronous。该机制属于本地访问控制，不是静态数据加密。
+
+**安全与恢复边界：**
+
+- Conversation 内容目前以 SQLite 本地文件权限保护，**尚未实现静态加密**。不得将“凭据加密”或 Fernet 密钥轮换描述成会话数据库也已加密。
+- 默认 scope 为 `local-user`，这是当前单机应用的隔离标签，不是已完成的多用户身份认证或租户授权系统。
+- 当前会话记录尚未与 Task、TaskRun、RunAttempt、TaskStep 或 TaskEvent 建立正式外键/事务关联；不得把 ConversationStore 的提交视为任务事件的原子提交。
+- 目前没有据此宣称已完成会话保留/自动清理策略、用户可见导出/删除流程、全局备份一致性适配、跨设备同步或数据库灾难恢复演练。
+- 不得在恢复失败时自动重放工具调用。工具副作用的幂等、补偿与 OUTCOME_UNKNOWN 由 PRD-03/04 定义。
+
+**验收记录：**
+
+- [x] 应用重启后使用同一 conversation_id 打开会话，下一轮模型请求包含此前 user/assistant 消息。
+- [x] 单个会话的排队流式回合使用前一回合提交后的最新历史。
+- [x] 普通工具异常和流式取消路径有部分 Conversation 保存回归测试。
+- [x] SQLite revision 冲突由 Store 显式拒绝；持久化失败后当前 session fail closed。
+- [ ] 会话静态加密、密钥管理和崩溃恢复专项。
+- [ ] 会话保留/删除/导出、备份与恢复策略。
+- [ ] 与 PRD-03 Task/Run/Event 的关联及跨领域一致性策略。
+- [ ] 多进程/多实例竞争、磁盘满、I/O 故障和长时间高并发专项验收。
+
