@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from typing import Protocol
+from urllib.parse import urlsplit
 
 import httpcore2
 import httpx2
@@ -239,7 +240,7 @@ class ProviderRuntime:
                     )
                 transport._pool._network_backend = SSRFGuardedNetworkBackend(
                     allow_private_network=resolved.allow_private_network,
-                    cleartext_http=resolved.base_url.startswith("http://"),
+                    cleartext_http=urlsplit(resolved.base_url).scheme == "http",
                 )
                 # Do not inherit HTTP(S)_PROXY/ALL_PROXY/NO_PROXY or redirect
                 # behaviour from the process environment.
