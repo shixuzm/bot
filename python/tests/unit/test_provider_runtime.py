@@ -67,6 +67,7 @@ def resolved_model(
     base_url: str = "https://provider.example/v1",
     profile_version: str = "2026-12-08T00:00:00+00:00",
     protocol: ProviderProtocol = ProviderProtocol.OPENAI_CHAT,
+    allow_private_network: bool = False,
 ) -> ResolvedModel:
     return ResolvedModel(
         route_id="route-1",
@@ -76,6 +77,7 @@ def resolved_model(
         base_url=base_url,
         model_id="model-a",
         profile_version=profile_version,
+        allow_private_network=allow_private_network,
     )
 
 
@@ -105,6 +107,23 @@ class ProviderRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(runtime.active_lease_count, 0)
 
         await runtime.aclose()
+        await runtime.aclose()
+
+    async def test_uppercase_http_scheme_is_treated_as_cleartext(self) -> None:
+        runtime = ProviderRuntime(FakeCredentialReader())
+        target = resolved_model(
+            base_url="HTTP://provider.example/v1",
+            allow_private_network=True,
+        )
+
+        with patch(
+            "bot.integrations.pydantic_ai_runtime.SSRFGuardedNetworkBackend"
+        ) as guard_factory:
+            lease = await runtime.acquire(target)
+
+        guard_factory.assert_called_once()
+        self.assertTrue(guard_factory.call_args.kwargs["cleartext_http"])
+        await lease.aclose()
         await runtime.aclose()
 
     async def test_runtime_disables_http_redirects(self) -> None:
