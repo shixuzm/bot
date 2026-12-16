@@ -1175,6 +1175,64 @@ class PydanticAINativeProviderBaselineTests(unittest.IsolatedAsyncioTestCase):
                 )
             )
 
+    async def test_stream_context_uses_latest_history_after_waiting_for_turn_lock(self) -> None:
+        server = self.make_server("serialized-stream-response")
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            repository = ConfigRepository(
+                config_path=Path(temporary_directory) / "config",
+                cache_path=Path(temporary_directory) / "cache",
+            )
+            profile = ProviderProfile(
+                name="serialized-stream-profile",
+                protocol=ProviderProtocol.OPENAI_CHAT,
+                base_url=server.base_url,
+                models=[ModelMeta(model_id="mock-model")],
+                default_model_id="mock-model",
+                allow_private_network=True,
+            )
+            repository.save_profile(
+                profile,
+                credentials=ProviderCredentials(
+                    api_key="sk-serialized-stream",
+                    headers={"X-Bot-Profile": "serialized-stream"},
+                ),
+            )
+            route = repository.save_route(ModelRoute(profile_id=profile.id))
+
+            async with BotApplication(repository=repository) as application:
+                async with await application.open_session(route.id) as session:
+                    async with session.run_stream("first-stream-turn") as first_stream:
+                        # Construct the next context before the first stream commits.
+                        second_context = session.run_stream("second-stream-turn")
+                        first_chunks = [
+                            chunk async for chunk in first_stream.stream_text(delta=True)
+                        ]
+                    self.assertEqual("".join(first_chunks), "serialized-stream-response")
+
+                    async with second_context as second_stream:
+                        second_chunks = [
+                            chunk async for chunk in second_stream.stream_text(delta=True)
+                        ]
+                    self.assertEqual("".join(second_chunks), "serialized-stream-response")
+
+            self.assertEqual(server.request_count, 2)
+            second_messages = server.requests[1]["messages"]
+            self.assertTrue(
+                any(
+                    message.get("role") == "user"
+                    and "first-stream-turn" in str(message.get("content"))
+                    for message in second_messages
+                )
+            )
+            self.assertTrue(
+                any(
+                    message.get("role") == "assistant"
+                    and message.get("content") == "serialized-stream-response"
+                    for message in second_messages
+                )
+            )
+
     async def test_bot_application_bootstrap_shutdown_is_graceful(self) -> None:
         server = self.make_server("application-bootstrap-response")
 
