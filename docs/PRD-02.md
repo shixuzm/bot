@@ -1,6 +1,6 @@
 # PRD-02：Provider 接入与本地凭据存储实施计划
 
-> **状态（2026-12-10）：** PRD-02.1 内部契约审查已完成；PRD-02.2 不可变 Adapter Registry 已实现并通过 CI。PRD-02.3-A 已通过 Spike，并由 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Model/Provider 作为唯一 Agent 模型执行主路径。CI #441/#468/#478/#517 验证了 Profile/凭据注入、固定 Route/ResolvedModel、Provider Runtime 租约及 AgentRuntime/AgentSession 基础执行；CI #509 验证了共享 Client 关闭失败后的资源保留与重试清理；CI #532 验证 Profile 目标切换期间的 API Key 目标绑定；CI #543 验证 DNS 解析结果校验与 IP 固定连接、DNS rebinding 拦截、私网显式授权、HTTP 公网拒绝和环境代理隔离，123 项单元测试、边界检查、MCP 自检、依赖漏洞审计及许可证清单生成/上传全部通过。尚未完成：CLI/Worker/服务入口接线、GatewayProfile 与持久化目标类型、多轮会话历史持久化、结构化输出/真实业务工具、模型目录与能力解析、额度查询、Provider 网络策略 UI 与响应体/流事件资源上限、完整高并发/故障注入验收。本地加密凭据存储与 ConfigRepository 的跨资源一致性边界仍按本计划专项验收。
+> **状态（2026-12-16）：** PRD-02.1 内部契约审查已完成；PRD-02.2 不可变 Adapter Registry 已实现并通过 CI。PRD-02.3-A 已通过 Spike，并由 ADR-001 选定 PydanticAI 原生 OpenAI-compatible Model/Provider 作为唯一 Agent 模型执行主路径。CI #441/#468/#478/#517 验证 Profile/凭据注入、固定 Route/ResolvedModel、Provider Runtime 租约及 AgentRuntime/AgentSession 基础执行；CI #509 验证共享 Client 关闭失败后的资源保留与重试清理；CI #532 验证 Profile 目标切换期间的 API Key 目标绑定；CI #543 验证 DNS 解析结果校验与 IP 固定连接、DNS rebinding 拦截、私网显式授权、HTTP 公网拒绝和环境代理隔离；CI #562/#564 验证 SQLite 多轮 Conversation 持久化、应用重启恢复、流式排队历史一致性、工具异常/取消的部分历史保存（131 项测试）；CI #566 验证 HTTP scheme 大小写处理；CI #569 验证 IPv4-mapped、IPv6 ULA、NAT64/6to4/Teredo 及其他特殊地址拒绝（135 项测试），边界检查、MCP 自检、依赖漏洞审计及许可证清单生成/上传全部通过。尚未完成：CLI/Worker/服务入口接线、GatewayProfile 与持久化目标类型、结构化输出/真实业务工具、模型目录与能力解析、额度查询、Provider 网络策略 UI、响应体/流事件资源上限、完整高并发/故障注入验收。本地加密凭据存储与 ConfigRepository 的跨资源一致性边界仍按本计划专项验收。
 > **前置基线：** PRD-01 已完成。
 > **内部存储边界：** 本地加密 Profile、凭据后端与远程缓存纳入 PRD-02 统一验收范围。
 > **产品需求：** [项目总 PRD](PRD.md)。
@@ -15,7 +15,7 @@ PRD-02 是项目阶段编号，不代表必须创建 GitHub Pull Request。正�
 | PRD-02.1 内部契约 | 契约字段、默认值、流事件、凭据安全及依赖边界审查完成；对应 CI 全部通过 | 静态契约基线可接受；Agent/Provider/HTTP Client 生命周期按 ADR-001 的原生 Provider 路径与 02.3-A 后续生产验收继续验证，不重新开启方案 Spike，也不并行维护第二调用路径 |
 | 本地 Profile/凭据存储 | 原子持久性、事务恢复、线程/多进程并发、失败关闭、口令加密密钥备份/恢复及崩溃可恢复密钥轮换均已实现并通过 CI | 外部 CredentialBackend 与 Profile 元数据的崩溃级跨资源恢复仍是明确限制；缓存隔离和迁移审查待完成 |
 | PRD-02.2 Adapter Registry | 已实现并通过 CI | 不可变启动期映射；重复注册拒绝、未知协议明确异常、协议字符串兼容查找、并发只读安全；实际 Agent 模型调用由 02.3-A 原生 Provider 路径执行，不再把自定义 Adapter 作为必经路径 |
-| PRD-02.3-A 原生 Provider 集成与生产验收 | 方案 A 已由 ADR-001 选定；Profile/凭据 CI #441、Router/ResolvedModel/ProviderRuntime CI #468、AgentRuntime/AgentSession 固定路由/工具/流式/兄弟会话取消隔离 CI #478 均通过 | 完成 CLI/Worker/服务启动入口接线、持久化 Route/Gateway 目标、结构化输出、真实业务工具、多轮历史持久化及高并发/关闭故障注入回归；方案 B 不启动，除非新 ADR 证明必要 |
+| PRD-02.3-A 原生 Provider 集成与生产验收 | 方案 A 已由 ADR-001 选定；Profile/凭据 CI #441、Router/ResolvedModel/ProviderRuntime CI #468、AgentRuntime/AgentSession CI #478、Provider 凭据目标绑定 CI #532、多轮 Conversation SQLite 持久化 CI #562/#564 均通过 | 完成 CLI/Worker/服务启动入口接线、持久化 Route/Gateway 目标、结构化输出、真实业务工具、模型目录/能力解析、额度查询及高并发/关闭故障注入回归；方案 B 不启动，除非新 ADR 证明必要 |
 | PRD-02.3-B 自定义 Model/Adapter 桥接 | 不启动；ADR-001 已选方案 A | 仅当方案 A 被可重复测试证明无法满足明确且不可规避的协议/安全要求时，另立 ADR 评估；不得并行或自动回退 |
 | PRD-02.4 Router/Factory/ResolvedModel | `ModelRoute`/`ModelRouter`/不可变 `ResolvedModel`、`ProviderRuntime` 与 `AgentRuntime/AgentSession` 已初步实现；CI #468/#478 通过 | 完成 CLI/Worker/服务入口集成、Route 持久化、Gateway 目标类型、能力快照与完整 Agent 生命周期验收；配置变更需显式重新解析 |
 | PRD-02.5/02.6 Catalog 与 Capability | 未实现 | 可选目录、手动模型、UNKNOWN 状态、来源优先级、缓存与用户覆盖 |
@@ -422,8 +422,9 @@ python/
 - 已在 ProviderProfile 增加默认关闭的 `allow_private_network` 策略字段，并将其快照到 ResolvedModel。未显式启用时，loopback、RFC1918、IPv6 ULA、link-local、保留地址及其他非公网目标均在连接层拒绝；云元数据/link-local 目标即使开启私网授权仍拒绝。
 - 已在实际 Provider TCP 连接层执行 DNS 解析和逐条地址校验；同一 DNS 响应中混入被禁止地址时整体失败。通过已验证的 IP 字面量建立 TCP 连接，保留原始域名用于 HTTP Host/TLS SNI，并在每次新建连接时重新解析，避免仅在配置保存阶段检查造成 DNS rebinding 绕过。
 - 已禁用 Provider HTTPX2 Client/Transport 的环境代理继承（`trust_env=False`），并保持自动重定向关闭（`follow_redirects=False`）。TLS 证书验证未关闭。
-- 明文 HTTP 只有在 `allow_private_network=True` 时才允许，且只允许已明确授权的本机/可信私网地址；明文 HTTP 访问公网地址仍然拒绝。
-- 新增连接层单元测试及 Profile 授权测试；Run #543 的 123 项测试、边界检查、MCP 自检、依赖漏洞审计和许可证清单生成/上传全部通过。HTTPX2/HTTPCore2 传输集成当前精确锁定为 2.18.1；升级时必须重新验证自定义 NetworkBackend 注入点。
+- 明文 HTTP 只有在 `allow_private_network=True` 时才允许，且只允许已明确授权的本机/可信私网地址；明文 HTTP 访问公网地址仍然拒绝。scheme 判断统一使用 URL parser 的规范化结果，避免 `HTTP://` 等大小写形式绕过明文策略。
+- IP 分类采用“global 且非 reserved”才允许公网目标；额外拒绝 IPv4-mapped 未授权地址、NAT64 well-known 前缀、6to4、Teredo、IPv4/IPv6 link-local、multicast、unspecified、CGNAT 和文档/基准测试等特殊用途网段。私网授权只覆盖明确列出的 loopback、RFC1918 与 IPv6 ULA，不扩大到所有非公网地址。
+- CI #566 验证 scheme 大小写策略；CI #569 的 135 项测试覆盖 IPv4-mapped、IPv6 ULA、NAT64/6to4/Teredo 和其他特殊地址拒绝，并通过边界检查、MCP 自检、依赖漏洞审计及许可证清单生成/上传。HTTPX2/HTTPCore2 传输集成当前精确锁定为 2.18.1；升级时必须重新验证自定义 NetworkBackend 注入点。
 
 **仍未完成的边界：** `allow_private_network` 目前是 Profile 数据字段，尚未接入桌面/设置 UI 的显式风险提示与用户确认流程；模型目录、额度查询或后续新增的其他 HTTP 出站模块必须共用同等网络策略，不能因 Provider Runtime 已加固就默认视为整个应用所有出站请求均安全；响应体大小、流事件大小/数量和总请求资源预算仍需专项实现与测试。PRD-02 总体验收仍未完成。
 
