@@ -64,7 +64,11 @@ class SSRFGuardedNetworkBackend(httpcore2.AsyncNetworkBackend):
         if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
             address = address.ipv4_mapped
 
-        if address.is_global:
+        # Some transition prefixes (notably the well-known NAT64 prefix)
+        # can be reported as both global and reserved by ipaddress. Treat
+        # reserved as authoritative so embedded private IPv4 destinations
+        # cannot bypass the destination policy through IPv6 translation.
+        if address.is_global and not address.is_reserved:
             if self._cleartext_http:
                 raise httpcore2.ConnectError(
                     "Cleartext HTTP to public Provider addresses is blocked"
